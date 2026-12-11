@@ -1,4 +1,4 @@
-# Fresh Debug APK build trigger
+# Rebuild trigger: regenerate the latest Debug APK
 name: Build Debug APK
 
 on:
