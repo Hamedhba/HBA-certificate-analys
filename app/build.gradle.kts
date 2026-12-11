@@ -14,8 +14,8 @@ android {
 
   // Ignore obsolete sources left under the former ir.hba.crt package after migration.
   sourceSets {
-    getByName("main").java.exclude("ir/hba/crt/**")
-    getByName("test").java.exclude("ir/hba/crt/**")
+    getByName("main").java.setSrcDirs(listOf("src/main/java/com/hba/crt"))
+    getByName("test").java.setSrcDirs(listOf("src/test/java/com/hba/crt"))
   }
 
   defaultConfig {
