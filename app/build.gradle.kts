@@ -12,11 +12,6 @@ android {
   namespace = "com.hba.crt"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
-  // Ignore obsolete sources left under the former ir.hba.crt package after migration.
-  sourceSets {
-    getByName("main").java.setSrcDirs(listOf("src/main/java/com/hba/crt"))
-    getByName("test").java.setSrcDirs(listOf("src/test/java/com/hba/crt"))
-  }
 
   defaultConfig {
     applicationId = "com.hba.crt"
