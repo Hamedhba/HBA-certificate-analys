@@ -1,14 +1,6 @@
 name: Build Debug APK
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "*.gradle.kts"
-      - "gradle.properties"
-      - ".github/workflows/build-debug-apk.yml"
   workflow_dispatch:
 
 permissions:
@@ -16,46 +8,85 @@ permissions:
 
 jobs:
   build:
+    name: Build and Test Debug APK
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v5
         with:
-          distribution: temurin
-          java-version: "17"
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
 
-      - name: Install Android SDK 36 extension
-        run: sdkmanager "platforms;android-36-ext1" "platform-tools" "build-tools;36.0.0"
-
-      - name: Create temporary debug signing key
+      - name: Install and verify Android SDK packages
+        shell: bash
         run: |
-          keytool -genkeypair -v \
-            -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          set -e
+          echo "=== Android SDK Environment Diagnostics ==="
+          echo "ANDROID_HOME=${ANDROID_HOME:-<unset>}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-<unset>}"
+          echo "ANDROID_USER_HOME=${ANDROID_USER_HOME:-<unset>}"
+          echo "JAVA_HOME=${JAVA_HOME:-<unset>}"
+          echo "sdkmanager path: $(command -v sdkmanager || echo '<not found>')"
+          sdkmanager --version
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+          # Accept SDK licenses safely without SIGPIPE failing the step
+          set +o pipefail
+          yes | sdkmanager --licenses > /dev/null
+          set -o pipefail
+
+          # Matches compileSdk { version = release(36) { minorApiLevel = 1 } } in app/build.gradle.kts
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-36.1" \
+            "build-tools;36.0.0"
+
+          echo "=== Installed Android SDK Packages ==="
+          sdkmanager --list_installed
+
+      - name: Android SDK failure diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          echo "=== Failure Diagnostics: Environment Variables ==="
+          env | grep -E '^(ANDROID_|JAVA_HOME|PATH)=' | sort || true
+          echo "=== Failure Diagnostics: sdkmanager ==="
+          command -v sdkmanager || echo "sdkmanager not found in PATH"
+          sdkmanager --version || true
+          sdkmanager --list_installed || true
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -n "$SDK_DIR" ] && [ -d "$SDK_DIR" ]; then
+            echo "=== Contents of $SDK_DIR ==="
+            ls -la "$SDK_DIR" || true
+            ls -la "$SDK_DIR/cmdline-tools" 2>/dev/null || true
+            ls -la "$SDK_DIR/platforms" 2>/dev/null || true
+            ls -la "$SDK_DIR/build-tools" 2>/dev/null || true
+          else
+            echo "Android SDK directory not found ($SDK_DIR)"
+          fi
+
+      - name: Grant execute permission for Gradle wrapper
+        run: chmod +x ./gradlew
 
       - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v6
         with:
-          name: CRT-HBA-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: crt-hba-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
