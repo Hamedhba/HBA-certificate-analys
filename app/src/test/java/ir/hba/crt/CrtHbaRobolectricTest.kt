@@ -42,9 +42,12 @@ class CrtHbaRobolectricTest {
     }
 
     @Test
-    fun `app name matches CRT HBA`() {
+    fun `app name matches HBA SSL analys and launcher icons resolve`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("CRT HBA", context.getString(R.string.app_name))
+        assertEquals("HBA SSL analys", context.getString(R.string.app_name))
+        assertEquals("HBA SSL analys", context.applicationInfo.loadLabel(context.packageManager).toString())
+        assertTrue(androidx.core.content.ContextCompat.getDrawable(context, R.mipmap.ic_launcher) != null)
+        assertTrue(androidx.core.content.ContextCompat.getDrawable(context, R.mipmap.ic_launcher_round) != null)
     }
 
     @Test

@@ -1,5 +1,5 @@
 {
-  "name": "CRT HBA",
+  "name": "HBA SSL analys",
   "description": "آنالیز تخصصی گواهی‌های HTTPS، اعتبارسنجی زنجیره اعتماد و بررسی ابطال OCSP/CRL",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

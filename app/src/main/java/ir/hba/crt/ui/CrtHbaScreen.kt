@@ -483,11 +483,11 @@ private fun HeaderSection() {
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.55f)),
-                color = Color(0xFF091627),
+                color = Color(0xFF07182C),
                 modifier = Modifier.size(52.dp)
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.crt_hba_icon_1796978432391),
+                    painter = painterResource(id = R.drawable.hba_ssl_analys_icon_1796984810375),
                     contentDescription = stringResource(R.string.cd_app_emblem),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">CRT HBA</string>
+    <string name="app_name">HBA SSL analys</string>
     <string name="app_subtitle">آنالیز سرتیفیکیت</string>
     <string name="app_description">بررسی اعتبار و ابطال گواهی‌های HTTPS</string>
     <string name="input_label">نشانی دامنه یا HTTPS</string>
@@ -55,7 +55,7 @@
     <string name="msg_copied">گزارش در حافظه کپی شد.</string>
     <string name="cd_clear_input">پاک کردن نشانی</string>
     <string name="cd_about_button">اطلاعات برنامه و حریم خصوصی</string>
-    <string name="cd_app_emblem">نشان CRT HBA</string>
+    <string name="cd_app_emblem">نشان HBA SSL analys</string>
     <string name="cd_toggle_history">نمایش یا بستن تاریخچه دامنه‌ها</string>
     <string name="cd_email_developer">ارسال ایمیل به توسعه‌دهنده</string>
 </resources>
