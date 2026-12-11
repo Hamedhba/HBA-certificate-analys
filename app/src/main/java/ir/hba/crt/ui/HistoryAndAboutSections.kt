@@ -16,12 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -42,24 +40,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import ir.hba.crt.R
 import ir.hba.crt.data.DomainHistoryEntry
 import ir.hba.crt.ui.theme.GoldBright
-import ir.hba.crt.ui.theme.GoldMutedContainer
 import ir.hba.crt.ui.theme.GoldPrimary
 import ir.hba.crt.ui.theme.JetBrainsMonoFontFamily
 import ir.hba.crt.ui.theme.NavyBorder
 import ir.hba.crt.ui.theme.NavySurface
 import ir.hba.crt.ui.theme.NavySurfaceElevated
+import ir.hba.crt.ui.theme.OnGold
 import ir.hba.crt.ui.theme.TextPrimary
 import ir.hba.crt.ui.theme.TextSecondary
 import ir.hba.crt.ui.theme.ToneFailedFg
-import ir.hba.crt.ui.theme.OnGold
 
 @Composable
 fun DomainHistoryPanel(
@@ -260,144 +255,56 @@ fun ClearHistoryConfirmDialog(
     )
 }
 
+/**
+ * Minimal bottom About footer displaying only the current version outside the button
+ * and a single "About / Developer" button. Developer details are inside the dialog only.
+ */
 @Composable
 fun AboutSectionCard(
-    onEmailClick: () -> Unit,
+    versionText: String,
     onOpenAboutDialog: () -> Unit
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = NavySurface,
-        border = BorderStroke(1.dp, NavyBorder),
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("about_section")
+            .padding(top = 4.dp, bottom = 4.dp)
+            .testTag("about_section"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = GoldMutedContainer
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Info,
-                            contentDescription = null,
-                            tint = GoldPrimary,
-                            modifier = Modifier
-                                .padding(6.dp)
-                                .size(18.dp)
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.about_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = GoldBright
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = NavySurfaceElevated,
-                    border = BorderStroke(1.dp, NavyBorder)
-                ) {
-                    Text(
-                        text = stringResource(R.string.about_version),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            HorizontalDivider(color = NavyBorder)
-
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(vertical = 2.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Person,
-                            contentDescription = null,
-                            tint = GoldPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.about_developer_label),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = TextPrimary
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clickable(onClick = onEmailClick)
-                            .padding(vertical = 4.dp)
-                            .testTag("about_email_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Email,
-                            contentDescription = stringResource(R.string.cd_email_developer),
-                            tint = GoldPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.about_email_label),
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = JetBrainsMonoFontFamily,
-                                textDecoration = TextDecoration.Underline
-                            ),
-                            color = GoldBright
-                        )
-                    }
-                }
-            }
-
-            OutlinedButton(
-                onClick = onOpenAboutDialog,
-                border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.45f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldBright),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text(
+                text = versionText,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = JetBrainsMonoFontFamily
+                ),
+                color = TextSecondary,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .testTag("about_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Info,
-                    contentDescription = stringResource(R.string.cd_about_button),
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.about_more_details),
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
+                    .padding(horizontal = 4.dp)
+                    .testTag("app_version_text")
+            )
+        }
+
+        OutlinedButton(
+            onClick = onOpenAboutDialog,
+            border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.5f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldBright),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 48.dp)
+                .testTag("about_button")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Info,
+                contentDescription = stringResource(R.string.cd_about_button),
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.about_developer_button),
+                style = MaterialTheme.typography.labelLarge
+            )
         }
     }
 }

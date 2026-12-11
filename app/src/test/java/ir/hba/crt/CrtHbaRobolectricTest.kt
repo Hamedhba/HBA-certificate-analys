@@ -56,14 +56,20 @@ class CrtHbaRobolectricTest {
     }
 
     @Test
-    fun `about section at bottom displays developer email and dialog opens cleanly`() {
+    fun `bottom about section shows only version and button while dialog shows developer and update check`() {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("about_section").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("Developer: Hamed Bazargani").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("about_email_button").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("about_button").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("app_version_text").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("v${BuildConfig.VERSION_NAME}").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Developer: Hamed Bazargani").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Email: Hamedbazargani@gmail.com").assertDoesNotExist()
+
+        composeTestRule.onNodeWithText("About / Developer").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("about_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Developer: Hamed Bazargani").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("about_dialog_email_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("check_updates_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("about_close_button").performClick()
         composeTestRule.waitForIdle()
     }

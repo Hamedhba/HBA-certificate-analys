@@ -12,9 +12,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import ir.hba.crt.BuildConfig
 import ir.hba.crt.crypto.CertificateInspector
 import ir.hba.crt.data.DomainHistoryEntry
 import ir.hba.crt.data.SharedPrefsDomainHistoryStore
+import ir.hba.crt.engine.Analyzer
+import ir.hba.crt.engine.NetworkConnectivityChecker
 import ir.hba.crt.model.AnalysisResult
 import ir.hba.crt.model.CrlCheckOutcome
 import ir.hba.crt.model.CrlResult
@@ -31,8 +34,16 @@ import ir.hba.crt.ui.CrtHbaRoute
 import ir.hba.crt.ui.CrtHbaScreen
 import ir.hba.crt.ui.MainUiState
 import ir.hba.crt.ui.MainViewModel
+import ir.hba.crt.ui.UpdateFlowState
 import ir.hba.crt.ui.theme.CrtHbaTheme
+import ir.hba.crt.updater.GitHubAsset
+import ir.hba.crt.updater.GitHubReleaseChecker
+import ir.hba.crt.updater.GitHubReleaseInfo
+import ir.hba.crt.updater.RawHttpResponse
+import ir.hba.crt.updater.SemanticVersion
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertTrue
+import java.io.File
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -184,5 +195,147 @@ class CrtHbaScreenUiTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("history_dropdown_toggle").assertDoesNotExist()
         assertTrue(store.loadHistory().isEmpty())
+    }
+
+    @Test
+    fun `manual check for updates shows latest version message inside About dialog`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val upToDateChecker = GitHubReleaseChecker(
+            transport = {
+                RawHttpResponse(
+                    statusCode = 200,
+                    body = """{"tag_name":"v${BuildConfig.VERSION_NAME}","draft":false,"prerelease":false,"assets":[]}"""
+                )
+            }
+        )
+        val viewModel = MainViewModel(
+            application = app,
+            connectivityChecker = NetworkConnectivityChecker { true },
+            analyzer = Analyzer(),
+            ioDispatcher = Dispatchers.Unconfined,
+            historyRepository = SharedPrefsDomainHistoryStore(app),
+            releaseChecker = upToDateChecker,
+            autoCheckUpdatesOnStart = false
+        )
+
+        composeTestRule.setContent {
+            CrtHbaTheme {
+                CrtHbaRoute(viewModel = viewModel)
+            }
+        }
+
+        composeTestRule.onNodeWithTag("about_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("check_updates_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("update_check_status_text").assertIsDisplayed()
+        composeTestRule.onNodeWithText("You are using the latest version.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `update available dialog shows Update Now and Later and suppresses repeat in session`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val newerReleaseChecker = GitHubReleaseChecker(
+            transport = {
+                RawHttpResponse(
+                    statusCode = 200,
+                    body = """
+                        {
+                          "tag_name": "v9.9.9",
+                          "name": "v9.9.9",
+                          "draft": false,
+                          "prerelease": false,
+                          "assets": [
+                            {
+                              "name": "crt-hba-v9.9.9.apk",
+                              "browser_download_url": "https://github.com/Hamedhba/HBA-certificate-analys/releases/download/v9.9.9/crt-hba-v9.9.9.apk",
+                              "size": 2048000
+                            }
+                          ]
+                        }
+                    """.trimIndent()
+                )
+            },
+            installedVersionProvider = { "1.0.2" }
+        )
+        val viewModel = MainViewModel(
+            application = app,
+            connectivityChecker = NetworkConnectivityChecker { true },
+            analyzer = Analyzer(),
+            ioDispatcher = Dispatchers.Unconfined,
+            historyRepository = SharedPrefsDomainHistoryStore(app),
+            releaseChecker = newerReleaseChecker,
+            autoCheckUpdatesOnStart = true
+        )
+
+        composeTestRule.setContent {
+            CrtHbaTheme {
+                CrtHbaRoute(viewModel = viewModel)
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("update_available_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Update Now").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Later").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("update_available_dialog").assertDoesNotExist()
+
+        // Non-manual check in same session must not nag again for same tag
+        viewModel.checkForUpdates(isManual = false)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("update_available_dialog").assertDoesNotExist()
+    }
+
+    @Test
+    fun `ready to install state requires explicit user confirmation dialog`() {
+        val release = GitHubReleaseInfo(
+            tagName = "v2.0.0",
+            name = "v2.0.0",
+            version = SemanticVersion.parseOrNull("2.0.0")!!,
+            isDraft = false,
+            isPrerelease = false,
+            body = null,
+            htmlUrl = null,
+            apkAsset = GitHubAsset(
+                name = "crt-hba.apk",
+                browserDownloadUrl = "https://github.com/Hamedhba/HBA-certificate-analys/releases/download/v2.0.0/crt-hba.apk",
+                sizeBytes = 1024L,
+                contentType = null
+            )
+        )
+        composeTestRule.setContent {
+            CrtHbaTheme {
+                CrtHbaScreen(
+                    state = MainUiState(
+                        updateFlowState = UpdateFlowState.ReadyToInstall(
+                            release = release,
+                            apkFile = File("/tmp/dummy.apk"),
+                            sha256Hex = "abcdef1234567890abcdef1234567890"
+                        )
+                    ),
+                    snackbarHostState = SnackbarHostState(),
+                    onInputChanged = {},
+                    onClearInput = {},
+                    onAnalyzeClick = {},
+                    onCancelClick = {},
+                    onSelectHistoryDomain = { _, _ -> },
+                    onRequestClearHistory = {},
+                    onDismissClearHistory = {},
+                    onConfirmClearHistory = {},
+                    onOpenAbout = {},
+                    onDismissAbout = {},
+                    onEmailDeveloper = {},
+                    onShareReport = {},
+                    onSaveTxt = {},
+                    onCopyReport = {}
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("install_confirm_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("confirm_install_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cancel_install_button").assertIsDisplayed()
     }
 }

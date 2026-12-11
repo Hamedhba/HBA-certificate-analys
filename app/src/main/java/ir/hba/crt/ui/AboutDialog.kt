@@ -7,24 +7,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import ir.hba.crt.BuildConfig
 import ir.hba.crt.R
 import ir.hba.crt.ui.theme.GoldBright
 import ir.hba.crt.ui.theme.GoldMutedContainer
@@ -47,10 +49,18 @@ import ir.hba.crt.ui.theme.NavySurfaceElevated
 import ir.hba.crt.ui.theme.OnGold
 import ir.hba.crt.ui.theme.TextPrimary
 import ir.hba.crt.ui.theme.TextSecondary
+import ir.hba.crt.ui.theme.ToneFailedBg
+import ir.hba.crt.ui.theme.ToneFailedFg
+import ir.hba.crt.ui.theme.ToneVerifiedBg
+import ir.hba.crt.ui.theme.ToneVerifiedFg
 
 @Composable
 fun AboutDialog(
+    isCheckingUpdate: Boolean,
+    updateStatusMessage: String?,
+    updateStatusIsError: Boolean,
     onEmailClick: () -> Unit,
+    onCheckForUpdates: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -74,29 +84,31 @@ fun AboutDialog(
                         tint = GoldPrimary,
                         modifier = Modifier
                             .padding(8.dp)
-                            .size(24.dp)
+                            .size(22.dp)
                     )
                 }
                 Column {
                     Text(
-                        text = stringResource(R.string.about_title),
-                        style = MaterialTheme.typography.titleLarge,
+                        text = stringResource(R.string.about_developer_button),
+                        style = MaterialTheme.typography.titleMedium,
                         color = GoldBright
                     )
-                    Text(
-                        text = stringResource(R.string.about_version),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            text = "CRT HBA • v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = JetBrainsMonoFontFamily
+                            ),
+                            color = TextSecondary
+                        )
+                    }
                 }
             }
         },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
@@ -109,7 +121,7 @@ fun AboutDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -157,43 +169,59 @@ fun AboutDialog(
                     }
                 }
 
-                Text(
-                    text = "ابزار تخصصی بررسی گواهی‌های HTTPS (TLS / X.509)، اعتبارسنجی زنجیره اعتماد سیستم، تطابق نام میزبان و بررسی وضعیت ابطال از طریق OCSP و CRL.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextPrimary
-                )
-                HorizontalDivider(color = NavyBorder)
-                AboutBullet(
-                    title = "تحلیل کاملاً محلی روی دستگاه",
-                    body = "تمامی مراحل اتصال TLS، بررسی زنجیره گواهی، استخراج فیلدها و ارزیابی ابطال مستقیماً از دستگاه اندرویدی شما انجام می‌شود و هیچ سرور تحلیل ابری یا واسطی وجود ندارد."
-                )
-                AboutBullet(
-                    title = "عدم ارسال اطلاعات ورود",
-                    body = "فرآیند Diagnostic Handshake صرفاً برای دریافت زنجیره گواهی عمومی سرور انجام می‌شود و هیچ‌گونه نام کاربری، رمز عبور یا فرم ورود وب‌سایت ارسال یا ثبت نمی‌شود."
-                )
-                AboutBullet(
-                    title = "تفاوت نام‌های گواهی با WHOIS",
-                    body = "مقادیر SAN و CN درون گواهی صرفاً شناسه فنی گواهی هستند و اطلاعات ثبت دامنه (WHOIS) یا مالکیت حقوقی دامنه به شمار نمی‌آیند."
-                )
-                AboutBullet(
-                    title = "وابستگی اعتماد به مخزن دستگاه",
-                    body = "تأیید اعتماد زنجیره بر اساس فهرست مراجع صدور گواهی (Trust Store) موجود در سیستم‌عامل دستگاه انجام می‌شود."
-                )
-                AboutBullet(
-                    title = "منبع داده‌های OCSP و CRL",
-                    body = "نتایج ابطال به داده‌های منتشرشده توسط صادرکننده گواهی در زمان تحلیل وابسته است. وضعیت نامشخص (UNKNOWN) به هیچ وجه دلیل بر معتبر یا امن بودن گواهی نیست."
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = NavySurfaceElevated
+                OutlinedButton(
+                    onClick = onCheckForUpdates,
+                    enabled = !isCheckingUpdate,
+                    border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.6f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldBright),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("check_updates_button")
                 ) {
-                    Text(
-                        text = "Hamed Bazargani / CRT HBA",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = GoldPrimary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
+                    if (isCheckingUpdate) {
+                        CircularProgressIndicator(
+                            color = GoldBright,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.update_checking),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.SystemUpdate,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.update_check_button),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+
+                if (!updateStatusMessage.isNullOrBlank()) {
+                    val bg = if (updateStatusIsError) ToneFailedBg else ToneVerifiedBg
+                    val fg = if (updateStatusIsError) ToneFailedFg else ToneVerifiedFg
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = bg,
+                        border = BorderStroke(1.dp, fg.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("update_check_status_text")
+                    ) {
+                        Text(
+                            text = updateStatusMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = fg,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
                 }
             }
         },
@@ -210,24 +238,4 @@ fun AboutDialog(
             }
         }
     )
-}
-
-@Composable
-private fun AboutBullet(
-    title: String,
-    body: String
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = "• $title",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = GoldBright
-        )
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary
-        )
-    }
 }

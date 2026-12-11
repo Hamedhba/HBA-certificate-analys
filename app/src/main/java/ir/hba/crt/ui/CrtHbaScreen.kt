@@ -88,6 +88,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ir.hba.crt.BuildConfig
 import ir.hba.crt.R
 import ir.hba.crt.data.DomainHistoryEntry
 import ir.hba.crt.model.AnalysisProgress
@@ -103,6 +104,7 @@ import ir.hba.crt.ui.theme.OnGold
 import ir.hba.crt.ui.theme.TextPrimary
 import ir.hba.crt.ui.theme.TextSecondary
 import ir.hba.crt.ui.theme.ToneFailedFg
+import ir.hba.crt.updater.ApkInstaller
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -135,12 +137,47 @@ fun CrtHbaRoute(viewModel: MainViewModel) {
         }
     }
 
+    val unknownSourcesSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.setUnknownSourcesDialogVisible(false)
+        val ready = state.updateFlowState as? UpdateFlowState.ReadyToInstall
+        if (ready != null && ApkInstaller.canRequestPackageInstalls(context)) {
+            val launched = ApkInstaller.launchOfficialPackageInstaller(context, ready.apkFile)
+            if (!launched) {
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(context.getString(R.string.update_installer_error))
+                }
+            } else {
+                viewModel.dismissUpdateFlow()
+            }
+        }
+    }
+
     val openDeveloperEmail: () -> Unit = {
         val email = context.getString(R.string.about_email_address)
         val launched = ExportActions.launchEmail(context, email)
         if (!launched) {
             coroutineScope.launch {
                 snackbarHostState.showSnackbar(context.getString(R.string.msg_email_error))
+            }
+        }
+    }
+
+    val handleConfirmInstall: () -> Unit = {
+        val ready = state.updateFlowState as? UpdateFlowState.ReadyToInstall
+        if (ready != null) {
+            if (ApkInstaller.canRequestPackageInstalls(context)) {
+                val launched = ApkInstaller.launchOfficialPackageInstaller(context, ready.apkFile)
+                if (!launched) {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(context.getString(R.string.update_installer_error))
+                    }
+                } else {
+                    viewModel.dismissUpdateFlow()
+                }
+            } else {
+                viewModel.setUnknownSourcesDialogVisible(true)
             }
         }
     }
@@ -159,6 +196,18 @@ fun CrtHbaRoute(viewModel: MainViewModel) {
         onOpenAbout = { viewModel.setAboutVisible(true) },
         onDismissAbout = { viewModel.setAboutVisible(false) },
         onEmailDeveloper = openDeveloperEmail,
+        onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) },
+        onUpdateNow = viewModel::startUpdateDownload,
+        onUpdateLater = viewModel::dismissUpdateNotificationLater,
+        onCancelDownload = viewModel::cancelUpdateDownload,
+        onConfirmInstall = handleConfirmInstall,
+        onOpenUnknownSourcesSettings = {
+            unknownSourcesSettingsLauncher.launch(
+                ApkInstaller.buildManageUnknownSourcesIntent(context)
+            )
+        },
+        onDismissUnknownSourcesDialog = { viewModel.setUnknownSourcesDialogVisible(false) },
+        onDismissUpdateError = viewModel::dismissUpdateFlow,
         onShareReport = {
             val report = state.result?.plainTextReport ?: return@CrtHbaScreen
             val ok = ExportActions.launchShareReport(context, report)
@@ -199,6 +248,14 @@ fun CrtHbaScreen(
     onOpenAbout: () -> Unit,
     onDismissAbout: () -> Unit,
     onEmailDeveloper: () -> Unit,
+    onCheckForUpdates: () -> Unit = {},
+    onUpdateNow: () -> Unit = {},
+    onUpdateLater: () -> Unit = {},
+    onCancelDownload: () -> Unit = {},
+    onConfirmInstall: () -> Unit = {},
+    onOpenUnknownSourcesSettings: () -> Unit = {},
+    onDismissUnknownSourcesDialog: () -> Unit = {},
+    onDismissUpdateError: () -> Unit = {},
     onShareReport: () -> Unit,
     onSaveTxt: () -> Unit,
     onCopyReport: () -> Unit
@@ -214,13 +271,13 @@ fun CrtHbaScreen(
             )
         }
         var historyExpanded by rememberSaveable { mutableStateOf(false) }
+        val appVersionText = "v${BuildConfig.VERSION_NAME}"
 
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .background(bgBrush),
             containerColor = Color.Transparent,
-            // Exclude IME from Scaffold insets so imePadding() is applied once without double-pushing content off-screen.
             contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
             snackbarHost = {
                 SnackbarHost(
@@ -244,7 +301,7 @@ fun CrtHbaScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 24.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -306,12 +363,13 @@ fun CrtHbaScreen(
                                 } else {
                                     EmptyReportPlaceholderCard()
                                 }
-                                AboutSectionCard(
-                                    onEmailClick = onEmailDeveloper,
-                                    onOpenAboutDialog = onOpenAbout
-                                )
                             }
                         }
+
+                        AboutSectionCard(
+                            versionText = appVersionText,
+                            onOpenAboutDialog = onOpenAbout
+                        )
                     }
                 } else {
                     Column(
@@ -365,10 +423,10 @@ fun CrtHbaScreen(
                                 EmptyReportPlaceholderCard()
                             }
                             AboutSectionCard(
-                                onEmailClick = onEmailDeveloper,
+                                versionText = appVersionText,
                                 onOpenAboutDialog = onOpenAbout
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                         }
                     }
                 }
@@ -384,10 +442,26 @@ fun CrtHbaScreen(
 
         if (state.showAboutDialog) {
             AboutDialog(
+                isCheckingUpdate = state.isCheckingUpdate,
+                updateStatusMessage = state.updateCheckStatusMessage,
+                updateStatusIsError = state.updateCheckStatusIsError,
                 onEmailClick = onEmailDeveloper,
+                onCheckForUpdates = onCheckForUpdates,
                 onDismiss = onDismissAbout
             )
         }
+
+        UpdateFlowDialogs(
+            updateFlowState = state.updateFlowState,
+            showUnknownSourcesPermissionDialog = state.showUnknownSourcesPermissionDialog,
+            onUpdateNow = onUpdateNow,
+            onLater = onUpdateLater,
+            onCancelDownload = onCancelDownload,
+            onConfirmInstall = onConfirmInstall,
+            onOpenUnknownSourcesSettings = onOpenUnknownSourcesSettings,
+            onDismissUnknownSourcesDialog = onDismissUnknownSourcesDialog,
+            onDismissError = onDismissUpdateError
+        )
     }
 }
 
