@@ -72,7 +72,7 @@ jobs:
         with:
           tag_name: v1.0.5
           target_commitish: main
-          name: HBA SSL analys v1.0.5
+          name: CRT HBA v1.0.5
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: app/build/outputs/apk/release/app-release.apk
