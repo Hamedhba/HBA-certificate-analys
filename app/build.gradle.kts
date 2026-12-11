@@ -20,6 +20,15 @@ android {
     versionCode = 7
     versionName = "1.0.6"
 
+    val requestedChannel = (project.findProperty("distributionChannel") as? String
+      ?: System.getenv("DISTRIBUTION_CHANNEL")
+      ?: "GITHUB").trim().uppercase()
+    val supportedChannels = setOf("GITHUB", "GOOGLE_PLAY", "BAZAAR")
+    require(requestedChannel in supportedChannels) {
+      "Unsupported distributionChannel '$requestedChannel'. Allowed values: $supportedChannels"
+    }
+    buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"$requestedChannel\"")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -49,6 +58,18 @@ android {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
+    }
+    create("googlePlayRelease") {
+      initWith(getByName("release"))
+      matchingFallbacks += listOf("release")
+      signingConfig = signingConfigs.getByName("release")
+      buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"GOOGLE_PLAY\"")
+    }
+    create("bazaarRelease") {
+      initWith(getByName("release"))
+      matchingFallbacks += listOf("release")
+      signingConfig = signingConfigs.getByName("release")
+      buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"BAZAAR\"")
     }
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
@@ -138,6 +159,7 @@ dependencies {
   // implementation(libs.retrofit)
   implementation(libs.bcpkix.jdk18on)
   implementation(libs.bcprov.jdk18on)
+  implementation(libs.play.app.update)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

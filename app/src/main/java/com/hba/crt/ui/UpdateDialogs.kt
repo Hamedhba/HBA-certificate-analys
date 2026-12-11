@@ -59,6 +59,7 @@ fun UpdateFlowDialogs(
     updateFlowState: UpdateFlowState,
     showUnknownSourcesPermissionDialog: Boolean,
     onUpdateNow: () -> Unit,
+    onStoreUpdateNow: () -> Unit = {},
     onLater: () -> Unit,
     onCancelDownload: () -> Unit,
     onConfirmInstall: () -> Unit,
@@ -68,6 +69,108 @@ fun UpdateFlowDialogs(
 ) {
     when (updateFlowState) {
         is UpdateFlowState.Idle -> Unit
+
+        is UpdateFlowState.StoreUpdateAvailable -> {
+            AlertDialog(
+                onDismissRequest = onLater,
+                containerColor = NavySurface,
+                titleContentColor = TextPrimary,
+                textContentColor = TextSecondary,
+                modifier = Modifier.testTag("store_update_available_dialog"),
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = GoldMutedContainer
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SystemUpdate,
+                                contentDescription = null,
+                                tint = GoldPrimary,
+                                modifier = Modifier
+                                    .padding(8.dp)
+                                    .size(22.dp)
+                            )
+                        }
+                        Text(
+                            text = "به‌روزرسانی از طریق ${updateFlowState.storeTitle}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = GoldBright
+                        )
+                    }
+                },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = NavySurfaceElevated,
+                            border = BorderStroke(1.dp, NavyBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Installed: v${updateFlowState.installedVersion} (${updateFlowState.installedVersionCode})",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = JetBrainsMonoFontFamily
+                                        ),
+                                        color = TextSecondary
+                                    )
+                                    updateFlowState.availableVersionCode?.let { remoteCode ->
+                                        Text(
+                                            text = "Available build: #$remoteCode (${updateFlowState.storeTitle})",
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = GoldBright
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = updateFlowState.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextPrimary
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = onStoreUpdateNow,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GoldPrimary,
+                            contentColor = OnGold
+                        ),
+                        modifier = Modifier.testTag("store_update_now_button")
+                    ) {
+                        Text("به‌روزرسانی در ${updateFlowState.storeTitle}")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = onLater,
+                        colors = ButtonDefaults.textButtonColors(contentColor = TextSecondary),
+                        modifier = Modifier.testTag("store_update_later_button")
+                    ) {
+                        Text(stringResource(R.string.update_later_button))
+                    }
+                }
+            )
+        }
 
         is UpdateFlowState.UpdateAvailable -> {
             AlertDialog(

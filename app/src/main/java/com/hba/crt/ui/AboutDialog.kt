@@ -56,9 +56,12 @@ import com.hba.crt.ui.theme.ToneVerifiedFg
 
 @Composable
 fun AboutDialog(
+    distributionChannel: com.hba.crt.updater.DistributionChannel = com.hba.crt.updater.DistributionChannel.GITHUB,
     isCheckingUpdate: Boolean,
     updateStatusMessage: String?,
     updateStatusIsError: Boolean,
+    updateStatusActionLabel: String? = null,
+    onStoreStatusActionClick: () -> Unit = {},
     onEmailClick: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onDismiss: () -> Unit
@@ -95,7 +98,7 @@ fun AboutDialog(
                     )
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Text(
-                            text = "CRT HBA • v${BuildConfig.VERSION_NAME}",
+                            text = "CRT HBA • v${BuildConfig.VERSION_NAME} • ${distributionChannel.displayLabel}",
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontFamily = JetBrainsMonoFontFamily
                             ),
@@ -180,6 +183,11 @@ fun AboutDialog(
                         .testTag("check_updates_button")
                 ) {
                     if (isCheckingUpdate) {
+                        val checkingRes = when (distributionChannel) {
+                            com.hba.crt.updater.DistributionChannel.GITHUB -> R.string.update_checking
+                            com.hba.crt.updater.DistributionChannel.GOOGLE_PLAY -> R.string.update_checking_google_play
+                            com.hba.crt.updater.DistributionChannel.BAZAAR -> R.string.update_checking_bazaar
+                        }
                         CircularProgressIndicator(
                             color = GoldBright,
                             strokeWidth = 2.dp,
@@ -187,7 +195,7 @@ fun AboutDialog(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.update_checking),
+                            text = stringResource(checkingRes),
                             style = MaterialTheme.typography.labelLarge
                         )
                     } else {
@@ -215,12 +223,28 @@ fun AboutDialog(
                             .fillMaxWidth()
                             .testTag("update_check_status_text")
                     ) {
-                        Text(
-                            text = updateStatusMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = fg,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = updateStatusMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = fg
+                            )
+                            if (!updateStatusActionLabel.isNullOrBlank()) {
+                                TextButton(
+                                    onClick = onStoreStatusActionClick,
+                                    colors = ButtonDefaults.textButtonColors(contentColor = GoldBright),
+                                    modifier = Modifier.testTag("store_update_action_button")
+                                ) {
+                                    Text(
+                                        text = updateStatusActionLabel,
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

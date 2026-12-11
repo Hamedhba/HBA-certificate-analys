@@ -142,7 +142,10 @@ fun CrtHbaRoute(viewModel: MainViewModel) {
     ) {
         viewModel.setUnknownSourcesDialogVisible(false)
         val ready = state.updateFlowState as? UpdateFlowState.ReadyToInstall
-        if (ready != null && ApkInstaller.canRequestPackageInstalls(context)) {
+        if (ready != null &&
+            viewModel.isGitHubDirectInstallPermitted() &&
+            ApkInstaller.canRequestPackageInstalls(context)
+        ) {
             val launched = ApkInstaller.launchOfficialPackageInstaller(context, ready.apkFile)
             if (!launched) {
                 coroutineScope.launch {
@@ -151,6 +154,14 @@ fun CrtHbaRoute(viewModel: MainViewModel) {
             } else {
                 viewModel.dismissUpdateFlow()
             }
+        }
+    }
+
+    val playInAppUpdateLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            viewModel.dismissUpdateFlow()
         }
     }
 
@@ -166,7 +177,7 @@ fun CrtHbaRoute(viewModel: MainViewModel) {
 
     val handleConfirmInstall: () -> Unit = {
         val ready = state.updateFlowState as? UpdateFlowState.ReadyToInstall
-        if (ready != null) {
+        if (ready != null && viewModel.isGitHubDirectInstallPermitted()) {
             if (ApkInstaller.canRequestPackageInstalls(context)) {
                 val launched = ApkInstaller.launchOfficialPackageInstaller(context, ready.apkFile)
                 if (!launched) {
@@ -178,6 +189,30 @@ fun CrtHbaRoute(viewModel: MainViewModel) {
                 }
             } else {
                 viewModel.setUnknownSourcesDialogVisible(true)
+            }
+        }
+    }
+
+    val handleOpenStoreDestination: () -> Unit = {
+        val opened = viewModel.openStoreUpdateDestination(context)
+        if (!opened) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(context.getString(R.string.update_store_open_error))
+            }
+        } else {
+            viewModel.dismissUpdateFlow()
+        }
+    }
+
+    val handleStoreUpdateNow: () -> Unit = {
+        val storeState = state.updateFlowState as? UpdateFlowState.StoreUpdateAvailable
+        if (storeState != null) {
+            val launchedInApp = storeState.supportsInAppFlow &&
+                viewModel.launchPlayInAppUpdateIfSupported(context, playInAppUpdateLauncher)
+            if (!launchedInApp) {
+                handleOpenStoreDestination()
+            } else {
+                viewModel.dismissUpdateFlow()
             }
         }
     }
@@ -197,14 +232,18 @@ fun CrtHbaRoute(viewModel: MainViewModel) {
         onDismissAbout = { viewModel.setAboutVisible(false) },
         onEmailDeveloper = openDeveloperEmail,
         onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) },
+        onStoreStatusActionClick = handleOpenStoreDestination,
         onUpdateNow = viewModel::startUpdateDownload,
+        onStoreUpdateNow = handleStoreUpdateNow,
         onUpdateLater = viewModel::dismissUpdateNotificationLater,
         onCancelDownload = viewModel::cancelUpdateDownload,
         onConfirmInstall = handleConfirmInstall,
         onOpenUnknownSourcesSettings = {
-            unknownSourcesSettingsLauncher.launch(
-                ApkInstaller.buildManageUnknownSourcesIntent(context)
-            )
+            if (viewModel.isGitHubDirectInstallPermitted()) {
+                unknownSourcesSettingsLauncher.launch(
+                    ApkInstaller.buildManageUnknownSourcesIntent(context)
+                )
+            }
         },
         onDismissUnknownSourcesDialog = { viewModel.setUnknownSourcesDialogVisible(false) },
         onDismissUpdateError = viewModel::dismissUpdateFlow,
@@ -249,7 +288,9 @@ fun CrtHbaScreen(
     onDismissAbout: () -> Unit,
     onEmailDeveloper: () -> Unit,
     onCheckForUpdates: () -> Unit = {},
+    onStoreStatusActionClick: () -> Unit = {},
     onUpdateNow: () -> Unit = {},
+    onStoreUpdateNow: () -> Unit = {},
     onUpdateLater: () -> Unit = {},
     onCancelDownload: () -> Unit = {},
     onConfirmInstall: () -> Unit = {},
@@ -442,9 +483,12 @@ fun CrtHbaScreen(
 
         if (state.showAboutDialog) {
             AboutDialog(
+                distributionChannel = state.distributionChannel,
                 isCheckingUpdate = state.isCheckingUpdate,
                 updateStatusMessage = state.updateCheckStatusMessage,
                 updateStatusIsError = state.updateCheckStatusIsError,
+                updateStatusActionLabel = state.updateCheckStatusActionLabel,
+                onStoreStatusActionClick = onStoreStatusActionClick,
                 onEmailClick = onEmailDeveloper,
                 onCheckForUpdates = onCheckForUpdates,
                 onDismiss = onDismissAbout
@@ -455,6 +499,7 @@ fun CrtHbaScreen(
             updateFlowState = state.updateFlowState,
             showUnknownSourcesPermissionDialog = state.showUnknownSourcesPermissionDialog,
             onUpdateNow = onUpdateNow,
+            onStoreUpdateNow = onStoreUpdateNow,
             onLater = onUpdateLater,
             onCancelDownload = onCancelDownload,
             onConfirmInstall = onConfirmInstall,

@@ -4,8 +4,11 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.hba.crt.BuildConfig
 import com.hba.crt.data.DomainHistoryEntry
 import com.hba.crt.data.DomainHistoryRepository
 import com.hba.crt.data.SharedPrefsDomainHistoryStore
@@ -14,13 +17,16 @@ import com.hba.crt.engine.AnalyzerOutcome
 import com.hba.crt.engine.NetworkConnectivityChecker
 import com.hba.crt.model.AnalysisProgress
 import com.hba.crt.model.AnalysisResult
-import com.hba.crt.updater.ApkDownloadOutcome
 import com.hba.crt.updater.ApkDownloader
-import com.hba.crt.updater.ApkVerificationOutcome
 import com.hba.crt.updater.ApkVerifier
+import com.hba.crt.updater.ChannelUpdateCheckResult
+import com.hba.crt.updater.DistributionChannel
+import com.hba.crt.updater.DistributionChannelDetector
+import com.hba.crt.updater.GitHubDownloadAndVerifyResult
 import com.hba.crt.updater.GitHubReleaseChecker
 import com.hba.crt.updater.GitHubReleaseInfo
-import com.hba.crt.updater.ReleaseCheckOutcome
+import com.hba.crt.updater.GitHubUpdateProvider
+import com.hba.crt.updater.UpdateManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +44,16 @@ sealed interface UpdateFlowState {
     data class UpdateAvailable(
         val installedVersion: String,
         val release: GitHubReleaseInfo
+    ) : UpdateFlowState
+
+    data class StoreUpdateAvailable(
+        val channel: DistributionChannel,
+        val installedVersion: String,
+        val installedVersionCode: Long,
+        val availableVersionCode: Long?,
+        val storeTitle: String,
+        val message: String,
+        val supportsInAppFlow: Boolean
     ) : UpdateFlowState
 
     data class Downloading(
@@ -72,9 +88,11 @@ data class MainUiState(
     val showAboutDialog: Boolean = false,
     val domainHistory: List<DomainHistoryEntry> = emptyList(),
     val showClearHistoryConfirm: Boolean = false,
+    val distributionChannel: DistributionChannel = DistributionChannel.fromBuildConfigValue(BuildConfig.DISTRIBUTION_CHANNEL),
     val isCheckingUpdate: Boolean = false,
     val updateCheckStatusMessage: String? = null,
     val updateCheckStatusIsError: Boolean = false,
+    val updateCheckStatusActionLabel: String? = null,
     val updateFlowState: UpdateFlowState = UpdateFlowState.Idle,
     val showUnknownSourcesPermissionDialog: Boolean = false
 )
@@ -103,14 +121,25 @@ class MainViewModel @JvmOverloads constructor(
     private val historyRepository: DomainHistoryRepository = SharedPrefsDomainHistoryStore(
         application.applicationContext
     ),
-    private val releaseChecker: GitHubReleaseChecker = GitHubReleaseChecker(),
-    private val apkDownloader: ApkDownloader = ApkDownloader(),
-    private val apkVerifier: ApkVerifier = ApkVerifier(),
+    releaseChecker: GitHubReleaseChecker = GitHubReleaseChecker(),
+    apkDownloader: ApkDownloader = ApkDownloader(),
+    apkVerifier: ApkVerifier = ApkVerifier(),
+    private val updateManager: UpdateManager = UpdateManager(
+        channelDetector = DistributionChannelDetector(),
+        gitHubProvider = GitHubUpdateProvider(
+            releaseChecker = releaseChecker,
+            apkDownloader = apkDownloader,
+            apkVerifier = apkVerifier
+        )
+    ),
     private val autoCheckUpdatesOnStart: Boolean = true
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(
-        MainUiState(domainHistory = historyRepository.loadHistory())
+        MainUiState(
+            domainHistory = historyRepository.loadHistory(),
+            distributionChannel = updateManager.resolveChannel(application).effectiveChannel
+        )
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
@@ -118,6 +147,7 @@ class MainViewModel @JvmOverloads constructor(
     private var updateCheckJob: Job? = null
     private var downloadJob: Job? = null
     private var dismissedReleaseTagInSession: String? = null
+    private var dismissedStoreUpdateVersionInSession: Long? = null
 
     init {
         if (autoCheckUpdatesOnStart) {
@@ -138,7 +168,8 @@ class MainViewModel @JvmOverloads constructor(
             it.copy(
                 showAboutDialog = visible,
                 updateCheckStatusMessage = if (!visible) null else it.updateCheckStatusMessage,
-                updateCheckStatusIsError = if (!visible) false else it.updateCheckStatusIsError
+                updateCheckStatusIsError = if (!visible) false else it.updateCheckStatusIsError,
+                updateCheckStatusActionLabel = if (!visible) null else it.updateCheckStatusActionLabel
             )
         }
     }
@@ -186,35 +217,54 @@ class MainViewModel @JvmOverloads constructor(
             return
         }
 
+        val resolved = updateManager.resolveChannel(getApplication())
         if (isManual) {
             _uiState.update {
                 it.copy(
+                    distributionChannel = resolved.effectiveChannel,
                     isCheckingUpdate = true,
                     updateCheckStatusMessage = null,
-                    updateCheckStatusIsError = false
+                    updateCheckStatusIsError = false,
+                    updateCheckStatusActionLabel = null
                 )
             }
         } else {
-            _uiState.update { it.copy(isCheckingUpdate = true) }
+            _uiState.update {
+                it.copy(
+                    distributionChannel = resolved.effectiveChannel,
+                    isCheckingUpdate = true
+                )
+            }
         }
 
         updateCheckJob?.cancel()
         updateCheckJob = viewModelScope.launch(ioDispatcher) {
             try {
-                val outcome = releaseChecker.checkLatestRelease()
-                when (outcome) {
-                    is ReleaseCheckOutcome.UpdateAvailable -> {
+                val managerResult = updateManager.checkForUpdates(getApplication(), isManual)
+                val effectiveChannel = managerResult.resolution.effectiveChannel
+
+                when (val outcome = managerResult.outcome) {
+                    is ChannelUpdateCheckResult.GitHubUpdateAvailable -> {
+                        if (effectiveChannel != DistributionChannel.GITHUB) {
+                            _uiState.update { it.copy(isCheckingUpdate = false) }
+                            return@launch
+                        }
                         val suppressedInSession = !isManual &&
                             outcome.release.tagName == dismissedReleaseTagInSession
                         _uiState.update { state ->
                             if (suppressedInSession) {
-                                state.copy(isCheckingUpdate = false)
+                                state.copy(
+                                    distributionChannel = effectiveChannel,
+                                    isCheckingUpdate = false
+                                )
                             } else {
                                 state.copy(
+                                    distributionChannel = effectiveChannel,
                                     isCheckingUpdate = false,
                                     showAboutDialog = false,
                                     updateCheckStatusMessage = null,
                                     updateCheckStatusIsError = false,
+                                    updateCheckStatusActionLabel = null,
                                     updateFlowState = UpdateFlowState.UpdateAvailable(
                                         installedVersion = outcome.installedVersion,
                                         release = outcome.release
@@ -224,26 +274,74 @@ class MainViewModel @JvmOverloads constructor(
                         }
                     }
 
-                    is ReleaseCheckOutcome.UpToDate -> {
+                    is ChannelUpdateCheckResult.StoreUpdateAvailable -> {
+                        if (outcome.channel != effectiveChannel || effectiveChannel == DistributionChannel.GITHUB) {
+                            _uiState.update { it.copy(isCheckingUpdate = false) }
+                            return@launch
+                        }
+                        val suppressedInSession = !isManual &&
+                            outcome.availableVersionCode != null &&
+                            outcome.availableVersionCode == dismissedStoreUpdateVersionInSession
+                        _uiState.update { state ->
+                            if (suppressedInSession) {
+                                state.copy(
+                                    distributionChannel = effectiveChannel,
+                                    isCheckingUpdate = false
+                                )
+                            } else {
+                                state.copy(
+                                    distributionChannel = effectiveChannel,
+                                    isCheckingUpdate = false,
+                                    showAboutDialog = false,
+                                    updateCheckStatusMessage = null,
+                                    updateCheckStatusIsError = false,
+                                    updateCheckStatusActionLabel = null,
+                                    updateFlowState = UpdateFlowState.StoreUpdateAvailable(
+                                        channel = outcome.channel,
+                                        installedVersion = outcome.installedVersion,
+                                        installedVersionCode = outcome.installedVersionCode,
+                                        availableVersionCode = outcome.availableVersionCode,
+                                        storeTitle = outcome.storeTitle,
+                                        message = outcome.message,
+                                        supportsInAppFlow = outcome.supportsInAppFlow
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    is ChannelUpdateCheckResult.UpToDate -> {
                         _uiState.update { state ->
                             state.copy(
+                                distributionChannel = effectiveChannel,
                                 isCheckingUpdate = false,
-                                updateCheckStatusMessage = if (isManual) {
-                                    "You are using the latest version."
-                                } else {
-                                    state.updateCheckStatusMessage
-                                },
-                                updateCheckStatusIsError = false
+                                updateCheckStatusMessage = if (isManual) outcome.message else state.updateCheckStatusMessage,
+                                updateCheckStatusIsError = if (isManual) false else state.updateCheckStatusIsError,
+                                updateCheckStatusActionLabel = if (isManual) null else state.updateCheckStatusActionLabel
                             )
                         }
                     }
 
-                    is ReleaseCheckOutcome.Error -> {
+                    is ChannelUpdateCheckResult.StoreManagedInfo -> {
                         _uiState.update { state ->
                             state.copy(
+                                distributionChannel = effectiveChannel,
                                 isCheckingUpdate = false,
                                 updateCheckStatusMessage = if (isManual) outcome.message else state.updateCheckStatusMessage,
-                                updateCheckStatusIsError = if (isManual) true else state.updateCheckStatusIsError
+                                updateCheckStatusIsError = if (isManual) false else state.updateCheckStatusIsError,
+                                updateCheckStatusActionLabel = if (isManual) outcome.actionLabel else state.updateCheckStatusActionLabel
+                            )
+                        }
+                    }
+
+                    is ChannelUpdateCheckResult.Error -> {
+                        _uiState.update { state ->
+                            state.copy(
+                                distributionChannel = effectiveChannel,
+                                isCheckingUpdate = false,
+                                updateCheckStatusMessage = if (isManual) outcome.message else state.updateCheckStatusMessage,
+                                updateCheckStatusIsError = if (isManual) true else state.updateCheckStatusIsError,
+                                updateCheckStatusActionLabel = if (isManual) null else state.updateCheckStatusActionLabel
                             )
                         }
                     }
@@ -259,7 +357,8 @@ class MainViewModel @JvmOverloads constructor(
                         } else {
                             state.updateCheckStatusMessage
                         },
-                        updateCheckStatusIsError = if (isManual) true else state.updateCheckStatusIsError
+                        updateCheckStatusIsError = if (isManual) true else state.updateCheckStatusIsError,
+                        updateCheckStatusActionLabel = if (isManual) null else state.updateCheckStatusActionLabel
                     )
                 }
             }
@@ -267,9 +366,14 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     fun dismissUpdateNotificationLater() {
-        val current = _uiState.value.updateFlowState
-        if (current is UpdateFlowState.UpdateAvailable) {
-            dismissedReleaseTagInSession = current.release.tagName
+        when (val current = _uiState.value.updateFlowState) {
+            is UpdateFlowState.UpdateAvailable -> {
+                dismissedReleaseTagInSession = current.release.tagName
+            }
+            is UpdateFlowState.StoreUpdateAvailable -> {
+                dismissedStoreUpdateVersionInSession = current.availableVersionCode
+            }
+            else -> Unit
         }
         _uiState.update {
             it.copy(
@@ -282,6 +386,18 @@ class MainViewModel @JvmOverloads constructor(
     fun startUpdateDownload() {
         val available = _uiState.value.updateFlowState as? UpdateFlowState.UpdateAvailable ?: return
         if (downloadJob?.isActive == true) return
+
+        val resolvedChannel = updateManager.resolveChannel(getApplication()).effectiveChannel
+        if (resolvedChannel != DistributionChannel.GITHUB) {
+            _uiState.update {
+                it.copy(
+                    updateFlowState = UpdateFlowState.Error(
+                        message = "دانلود مستقیم APK فقط برای نسخه GitHub مجاز است."
+                    )
+                )
+            }
+            return
+        }
 
         val release = available.release
         _uiState.update {
@@ -297,7 +413,7 @@ class MainViewModel @JvmOverloads constructor(
         downloadJob = viewModelScope.launch(ioDispatcher) {
             try {
                 when (
-                    val downloadOutcome = apkDownloader.downloadApk(
+                    val result = updateManager.downloadAndVerifyGitHubUpdate(
                         context = getApplication(),
                         release = release,
                         onProgress = { downloaded, total ->
@@ -314,46 +430,32 @@ class MainViewModel @JvmOverloads constructor(
                                     state
                                 }
                             }
+                        },
+                        onVerifying = {
+                            _uiState.update {
+                                it.copy(updateFlowState = UpdateFlowState.Verifying(release))
+                            }
                         }
                     )
                 ) {
-                    is ApkDownloadOutcome.Success -> {
+                    is GitHubDownloadAndVerifyResult.Verified -> {
                         _uiState.update {
-                            it.copy(updateFlowState = UpdateFlowState.Verifying(release))
-                        }
-                        when (val verification = apkVerifier.verify(getApplication(), downloadOutcome.apkFile)) {
-                            is ApkVerificationOutcome.Verified -> {
-                                _uiState.update {
-                                    it.copy(
-                                        updateFlowState = UpdateFlowState.ReadyToInstall(
-                                            release = release,
-                                            apkFile = downloadOutcome.apkFile,
-                                            sha256Hex = downloadOutcome.sha256Hex
-                                        )
-                                    )
-                                }
-                            }
-
-                            is ApkVerificationOutcome.Rejected -> {
-                                downloadOutcome.apkFile.delete()
-                                _uiState.update {
-                                    it.copy(
-                                        updateFlowState = UpdateFlowState.Error(
-                                            message = verification.reason,
-                                            technicalDetail = verification.technicalDetail
-                                        )
-                                    )
-                                }
-                            }
+                            it.copy(
+                                updateFlowState = UpdateFlowState.ReadyToInstall(
+                                    release = release,
+                                    apkFile = result.apkFile,
+                                    sha256Hex = result.sha256Hex
+                                )
+                            )
                         }
                     }
 
-                    is ApkDownloadOutcome.Error -> {
+                    is GitHubDownloadAndVerifyResult.Failed -> {
                         _uiState.update {
                             it.copy(
                                 updateFlowState = UpdateFlowState.Error(
-                                    message = downloadOutcome.message,
-                                    technicalDetail = downloadOutcome.technicalDetail
+                                    message = result.message,
+                                    technicalDetail = result.technicalDetail
                                 )
                             )
                         }
@@ -377,6 +479,21 @@ class MainViewModel @JvmOverloads constructor(
                 }
             }
         }
+    }
+
+    fun launchPlayInAppUpdateIfSupported(
+        context: Context,
+        launcher: ActivityResultLauncher<IntentSenderRequest>
+    ): Boolean {
+        return updateManager.launchStoreInAppUpdateIfSupported(context, launcher)
+    }
+
+    fun openStoreUpdateDestination(context: Context): Boolean {
+        return updateManager.openUpdateDestination(context)
+    }
+
+    fun isGitHubDirectInstallPermitted(): Boolean {
+        return updateManager.resolveChannel(getApplication()).effectiveChannel == DistributionChannel.GITHUB
     }
 
     fun cancelUpdateDownload() {
