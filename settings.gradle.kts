@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "HBA SSL analys"
+rootProject.name = "HBA CRT analys"
 
 include(":app")
