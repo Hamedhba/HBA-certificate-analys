@@ -1,4 +1,5 @@
 name: Build Signed Release APK
+# CRT HBA package migration: build the com.hba.crt application sources.
 
 on:
   push:
