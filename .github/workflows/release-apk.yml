@@ -8,6 +8,8 @@ on:
       - ".github/workflows/release-apk.yml"
       - "app/build.gradle.kts"
       - "app/src/**"
+      - "settings.gradle.kts"
+      - "metadata.json"
   workflow_dispatch:
 
 permissions:
@@ -73,9 +75,9 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.5
+          tag_name: v1.0.6
           target_commitish: main
-          name: CRT HBA v1.0.5
+          name: HBA CRT analys v1.0.6
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: app/build/outputs/apk/release/app-release.apk
