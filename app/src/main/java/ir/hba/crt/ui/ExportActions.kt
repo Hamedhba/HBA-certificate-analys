@@ -1,0 +1,46 @@
+package ir.hba.crt.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import ir.hba.crt.R
+import java.nio.charset.StandardCharsets
+
+object ExportActions {
+
+    const val DEFAULT_REPORT_FILENAME = "CRT-HBA-report.txt"
+
+    fun writeUtf8Report(context: Context, uri: Uri, reportText: String): Result<Unit> {
+        return runCatching {
+            val outputStream = context.contentResolver.openOutputStream(uri, "wt")
+                ?: context.contentResolver.openOutputStream(uri)
+                ?: throw IllegalStateException("Cannot open output stream for URI")
+            outputStream.use { stream ->
+                stream.write(reportText.toByteArray(StandardCharsets.UTF_8))
+                stream.flush()
+            }
+        }
+    }
+
+    fun buildShareIntent(context: Context, reportText: String): Intent {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.share_subject))
+            putExtra(Intent.EXTRA_TEXT, reportText)
+        }
+        return Intent.createChooser(sendIntent, context.getString(R.string.action_share))
+    }
+
+    fun launchShareReport(context: Context, reportText: String): Boolean {
+        return try {
+            val chooser = buildShareIntent(context, reportText)
+            context.startActivity(chooser)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+}

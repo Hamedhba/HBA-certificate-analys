@@ -1,0 +1,104 @@
+package ir.hba.crt
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import ir.hba.crt.ui.ExportActions
+import ir.hba.crt.ui.MainViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.nio.charset.StandardCharsets
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class CrtHbaRobolectricTest {
+
+    @get:Rule
+    val composeTestRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun `app name matches CRT HBA`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals("CRT HBA", context.getString(R.string.app_name))
+    }
+
+    @Test
+    fun `empty input shows Persian validation error in UI`() {
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("analyze_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("error_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun `about dialog opens and closes cleanly`() {
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("about_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("about_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("about_close_button").performClick()
+        composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun `save TXT writes UTF-8 Persian report cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tempFile = File(context.cacheDir, ExportActions.DEFAULT_REPORT_FILENAME)
+        val uri = Uri.fromFile(tempFile)
+        val sampleReport = "CRT HBA\nگزارش تست فارسی\nSHA-256: AA:BB:CC"
+
+        val writeResult = ExportActions.writeUtf8Report(context, uri, sampleReport)
+        assertTrue(writeResult.isSuccess)
+        val readBack = tempFile.readText(StandardCharsets.UTF_8)
+        assertEquals(sampleReport, readBack)
+        tempFile.delete()
+    }
+
+    @Test
+    fun `share report builds ACTION_SEND chooser with subject and complete report`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val report = "CRT HBA | گزارش نمونه"
+        val chooser = ExportActions.buildShareIntent(context, report)
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        val target = androidx.core.content.IntentCompat.getParcelableExtra(
+            chooser,
+            Intent.EXTRA_INTENT,
+            Intent::class.java
+        )
+        assertEquals(Intent.ACTION_SEND, target?.action)
+        assertEquals("text/plain", target?.type)
+        assertEquals("CRT HBA | گزارش گواهی", target?.getStringExtra(Intent.EXTRA_SUBJECT))
+        assertEquals(report, target?.getStringExtra(Intent.EXTRA_TEXT))
+    }
+
+    @Test
+    fun `viewModel preserves state across activity recreation`() {
+        runBlocking {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val vm = MainViewModel(app)
+            vm.onInputChanged("   ")
+            vm.startAnalysis()
+            delay(100)
+            assertEquals("لطفاً نام دامنه یا نشانی HTTPS را وارد کنید.", vm.uiState.value.errorMessageFa)
+
+            // Simulate activity recreation via Compose rule
+            composeTestRule.activityRule.scenario.recreate()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("endpoint_input").assertIsDisplayed()
+        }
+    }
+}

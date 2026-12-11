@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CRT HBA</string>
+    <string name="app_subtitle">آنالیز سرتیفیکیت</string>
+    <string name="app_description">بررسی اعتبار و ابطال گواهی‌های HTTPS</string>
+    <string name="input_label">نشانی دامنه یا HTTPS</string>
+    <string name="input_hint">example.com یا https://example.com</string>
+    <string name="action_analyze">آنالیز گواهی</string>
+    <string name="action_cancel">لغو</string>
+    <string name="action_share">اشتراک‌گذاری گزارش</string>
+    <string name="action_save_txt">ذخیره TXT</string>
+    <string name="action_about">درباره</string>
+    <string name="action_copy">کپی</string>
+    <string name="action_close">بستن</string>
+    <string name="section_summary">خلاصه وضعیت امنیتی</string>
+    <string name="section_report">گزارش کامل گواهی</string>
+    <string name="about_title">درباره CRT HBA</string>
+    <string name="about_version">نسخه 1.0.2</string>
+    <string name="about_author">توسعه‌دهنده: H. Bazargani</string>
+    <string name="share_subject">CRT HBA | گزارش گواهی</string>
+    <string name="report_default_filename">CRT-HBA-report.txt</string>
+    <string name="msg_report_saved">گزارش با موفقیت ذخیره شد.</string>
+    <string name="msg_save_cancelled">ذخیره فایل لغو شد.</string>
+    <string name="msg_save_error">خطا در ذخیره فایل گزارش.</string>
+    <string name="msg_share_error">برنامه‌ای برای اشتراک‌گذاری یافت نشد.</string>
+    <string name="msg_copied">گزارش در حافظه کپی شد.</string>
+    <string name="cd_clear_input">پاک کردن نشانی</string>
+    <string name="cd_about_button">اطلاعات برنامه و حریم خصوصی</string>
+    <string name="cd_app_emblem">نشان CRT HBA</string>
+</resources>

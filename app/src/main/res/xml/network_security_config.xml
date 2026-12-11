@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+        OCSP responders (RFC 6960), CRL distribution points (RFC 5280),
+        and AIA CA Issuers URIs in real-world X.509 certificates frequently use http://.
+        All downloaded artifacts are cryptographically verified via signatures before use.
+    -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
