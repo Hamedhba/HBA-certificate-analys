@@ -30,7 +30,7 @@
 
 
 
- **نام بسته: `ir.hba.crt`** · **پلتفرم: Android**
+ **نام بسته: `com.hba.crt`** · **پلتفرم: Android**
 
 </div>
 
