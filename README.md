@@ -28,14 +28,7 @@
   </a>
 </p>
 
-<p>
-  <a href="https://github.com/Hamedhba/HBA-certificate-analys/releases/latest">
-    <img src="https://img.shields.io/badge/دانلود-آخرین%20نسخه-2ea44f?style=for-the-badge" alt="Download Latest Version">
-  </a>
-  <a href="https://github.com/Hamedhba/HBA-certificate-analys">
-    <img src="https://img.shields.io/badge/مشاهده-سورس%20کد-181717?style=for-the-badge&logo=github" alt="Source Code">
-  </a>
-</p>
+
 
 **نسخه فعلی: 1.0.2** · **نام بسته: `ir.hba.crt`** · **پلتفرم: Android**
 
