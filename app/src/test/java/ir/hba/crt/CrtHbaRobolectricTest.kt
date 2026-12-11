@@ -5,16 +5,21 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import ir.hba.crt.data.SharedPrefsDomainHistoryStore
 import ir.hba.crt.ui.ExportActions
 import ir.hba.crt.ui.MainViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,6 +34,12 @@ class CrtHbaRobolectricTest {
 
     @get:Rule
     val composeTestRule = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun cleanPrefs() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        SharedPrefsDomainHistoryStore(context).clearHistory()
+    }
 
     @Test
     fun `app name matches CRT HBA`() {
@@ -45,13 +56,23 @@ class CrtHbaRobolectricTest {
     }
 
     @Test
-    fun `about dialog opens and closes cleanly`() {
+    fun `about section at bottom displays developer email and dialog opens cleanly`() {
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("about_button").performClick()
+        composeTestRule.onNodeWithTag("about_section").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Developer: Hamed Bazargani").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("about_email_button").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("about_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("about_dialog").assertIsDisplayed()
         composeTestRule.onNodeWithTag("about_close_button").performClick()
         composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun `email intent builds ACTION_SENDTO mailto URI`() {
+        val intent = ExportActions.buildEmailIntent("Hamedbazargani@gmail.com")
+        assertEquals(Intent.ACTION_SENDTO, intent.action)
+        assertEquals(Uri.parse("mailto:Hamedbazargani@gmail.com"), intent.data)
     }
 
     @Test

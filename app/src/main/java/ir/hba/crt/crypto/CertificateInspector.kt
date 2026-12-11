@@ -1,25 +1,32 @@
 package ir.hba.crt.crypto
 
 import ir.hba.crt.model.CertificateDetails
-import org.bouncycastle.util.encoders.Base64 as BcBase64
 import ir.hba.crt.model.CertificateRole
+import ir.hba.crt.model.ExpirationUrgency
 import ir.hba.crt.model.ExtensionInfo
 import ir.hba.crt.model.SanEntry
 import ir.hba.crt.model.SanType
+import ir.hba.crt.model.SslCertificateInfo
 import org.bouncycastle.asn1.ASN1ObjectIdentifier
+import org.bouncycastle.asn1.x500.style.BCStyle
+import org.bouncycastle.asn1.x500.style.IETFUtils
 import org.bouncycastle.asn1.x509.AccessDescription
 import org.bouncycastle.asn1.x509.AuthorityInformationAccess
 import org.bouncycastle.asn1.x509.CRLDistPoint
+import org.bouncycastle.asn1.x509.CertificatePolicies
 import org.bouncycastle.asn1.x509.Extension
 import org.bouncycastle.asn1.x509.GeneralName
+import org.bouncycastle.asn1.x509.PolicyQualifierId
 import org.bouncycastle.cert.jcajce.JcaX509CertificateHolder
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter
+import org.bouncycastle.util.encoders.Base64 as BcBase64
 import java.io.StringWriter
 import java.security.MessageDigest
 import java.security.cert.X509Certificate
 import java.security.interfaces.DSAPublicKey
 import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPublicKey
+import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -136,6 +143,96 @@ object CertificateInspector {
         val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss 'UTC'", Locale.US)
         sdf.timeZone = TimeZone.getTimeZone("UTC")
         return sdf.format(date)
+    }
+
+    fun formatLocaleDateTime(date: Date, locale: Locale = Locale.getDefault()): String {
+        return DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(date)
+    }
+
+    fun extractSslCertificateInfo(
+        leafCert: X509Certificate,
+        now: Date = Date(),
+        locale: Locale = Locale.getDefault()
+    ): SslCertificateInfo {
+        val holder = runCatching { JcaX509CertificateHolder(leafCert) }.getOrNull()
+        val issuerOrg = holder?.issuer?.getRDNs(BCStyle.O)
+            ?.firstOrNull()?.first?.value?.let { IETFUtils.valueToString(it) }
+            ?.takeIf { it.isNotBlank() }
+        val issuerCn = holder?.issuer?.getRDNs(BCStyle.CN)
+            ?.firstOrNull()?.first?.value?.let { IETFUtils.valueToString(it) }
+            ?.takeIf { it.isNotBlank() }
+
+        val issuerCaName = when {
+            issuerOrg != null && issuerCn != null && !issuerOrg.equals(issuerCn, ignoreCase = true) ->
+                "$issuerOrg ($issuerCn)"
+            issuerOrg != null -> issuerOrg
+            issuerCn != null -> issuerCn
+            else -> leafCert.issuerX500Principal?.name?.takeIf { it.isNotBlank() } ?: "نامشخص"
+        }
+
+        val cpsUrls = extractPolicyCpsUrls(holder)
+
+        // X.509 certificates identify the issuing CA, not the commercial reseller/purchase channel.
+        // Never assume the issuing CA is the purchase provider/seller.
+        val purchaseProvider: String? = null
+        val purchaseProviderNoteFa =
+            "Purchase provider could not be identified — فروشنده یا ارائه‌دهنده خرید در گواهی X.509 ثبت نمی‌شود و مرجع صادرکننده (CA) لزوماً فروشنده گواهی نیست."
+
+        val notBefore = leafCert.notBefore
+        val notAfter = leafCert.notAfter
+        val isExpired = now.after(notAfter)
+        val isNotYetValid = now.before(notBefore)
+        val daysRemaining = floor((notAfter.time - now.time) / MS_PER_DAY).toLong()
+
+        val (urgency, statusFa) = when {
+            isExpired -> ExpirationUrgency.EXPIRED to
+                "منقضی شده (${-daysRemaining} روز از تاریخ انقضا گذشته است)"
+            isNotYetValid -> ExpirationUrgency.NOT_YET_VALID to
+                "هنوز وارد بازه اعتبار نشده است"
+            daysRemaining <= 30L -> ExpirationUrgency.APPROACHING_EXPIRATION to
+                "نزدیک به انقضا — تنها $daysRemaining روز باقی‌مانده"
+            else -> ExpirationUrgency.NORMAL to
+                "معتبر — $daysRemaining روز باقی‌مانده"
+        }
+
+        return SslCertificateInfo(
+            issuerCaName = issuerCaName,
+            issuerOrganization = issuerOrg,
+            issuerCommonName = issuerCn,
+            purchaseProvider = purchaseProvider,
+            purchaseProviderNoteFa = purchaseProviderNoteFa,
+            policyCpsUrls = cpsUrls,
+            validFromMillis = notBefore.time,
+            validUntilMillis = notAfter.time,
+            validFromFormatted = formatLocaleDateTime(notBefore, locale),
+            validUntilFormatted = formatLocaleDateTime(notAfter, locale),
+            daysRemaining = daysRemaining,
+            expirationUrgency = urgency,
+            expirationStatusFa = statusFa
+        )
+    }
+
+    private fun extractPolicyCpsUrls(holder: JcaX509CertificateHolder?): List<String> {
+        if (holder == null) return emptyList()
+        val urls = mutableListOf<String>()
+        try {
+            val ext = holder.getExtension(Extension.certificatePolicies) ?: return emptyList()
+            val policies = CertificatePolicies.getInstance(ext.parsedValue)
+            for (pi in policies.policyInformation) {
+                val qualifiers = pi.policyQualifiers ?: continue
+                for (i in 0 until qualifiers.size()) {
+                    val pq = org.bouncycastle.asn1.x509.PolicyQualifierInfo.getInstance(qualifiers.getObjectAt(i))
+                    if (pq.policyQualifierId == PolicyQualifierId.id_qt_cps) {
+                        val cps = pq.qualifier?.toString()?.trim()
+                        if (!cps.isNullOrEmpty()) {
+                            urls.add(cps)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return urls.distinct()
     }
 
     fun fingerprint(bytes: ByteArray, algorithm: String): String {

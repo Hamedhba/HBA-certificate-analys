@@ -106,12 +106,13 @@ class Analyzer(
             val now = nowProvider()
             val chain = collected.certificateChain
             val certDetails = CertificateInspector.inspectChain(chain, now)
+            val leafCert = chain.first()
+            val sslCertificateInfo = CertificateInspector.extractSslCertificateInfo(leafCert, now)
 
             currentCoroutineContext().ensureActive()
             progressListener?.onProgress(
                 AnalysisProgress(4, TOTAL_STEPS, "در حال بررسی تطابق نام میزبان و زنجیره اعتماد سیستم...")
             )
-            val leafCert = chain.first()
             val hostnameResult = HostnameVerifierEngine.verify(endpoint, leafCert)
             val trustResult = trustValidator.validate(chain, endpoint.asciiHost)
 
@@ -134,6 +135,7 @@ class Analyzer(
                 cipherSuite = collected.cipherSuite,
                 chainCollected = true,
                 certificates = certDetails,
+                sslCertificateInfo = sslCertificateInfo,
                 hostnameVerification = hostnameResult,
                 trustValidation = trustResult,
                 revocation = revocationResult
@@ -148,6 +150,7 @@ class Analyzer(
                     cipherSuite = collected.cipherSuite,
                     chainCollected = true,
                     certificates = certDetails,
+                    sslCertificateInfo = sslCertificateInfo,
                     hostnameVerification = hostnameResult,
                     trustValidation = trustResult,
                     revocation = revocationResult,

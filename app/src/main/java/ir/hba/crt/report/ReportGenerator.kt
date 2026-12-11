@@ -14,6 +14,8 @@ import ir.hba.crt.model.ReportSection
 import ir.hba.crt.model.RevocationResult
 import ir.hba.crt.model.RevocationState
 import ir.hba.crt.model.SecurityVerdict
+import ir.hba.crt.model.SslCertificateInfo
+import ir.hba.crt.model.ExpirationUrgency
 import ir.hba.crt.model.TrustValidationResult
 import java.util.Date
 
@@ -38,6 +40,7 @@ object ReportGenerator {
         cipherSuite: String,
         chainCollected: Boolean,
         certificates: List<CertificateDetails>,
+        sslCertificateInfo: SslCertificateInfo? = null,
         hostnameVerification: HostnameVerificationResult,
         trustValidation: TrustValidationResult,
         revocation: RevocationResult
@@ -136,6 +139,72 @@ object ReportGenerator {
                 )
             }
         )
+
+        // 1b. SSL Certificate Information Section (CA, Purchase Provider, Dates, Expiration)
+        if (sslCertificateInfo != null) {
+            val sslInfoTone = when (sslCertificateInfo.expirationUrgency) {
+                ExpirationUrgency.NORMAL -> MarkTone.VERIFIED
+                ExpirationUrgency.APPROACHING_EXPIRATION -> MarkTone.UNKNOWN
+                ExpirationUrgency.EXPIRED,
+                ExpirationUrgency.NOT_YET_VALID -> MarkTone.FAILED
+            }
+            sections += ReportSection(
+                id = "ssl_certificate_info",
+                titleFa = "SSL Certificate Information — اطلاعات گواهی SSL",
+                tone = sslInfoTone,
+                lines = buildList {
+                    add(
+                        ReportLine(
+                            "صادرکننده گواهی (Certificate Authority)",
+                            sslCertificateInfo.issuerCaName,
+                            MarkTone.INFO,
+                            isLtrValue = true
+                        )
+                    )
+                    add(
+                        ReportLine(
+                            "فروشنده / ارائه‌دهنده خرید (Purchase Provider)",
+                            sslCertificateInfo.purchaseProvider ?: sslCertificateInfo.purchaseProviderNoteFa,
+                            MarkTone.UNKNOWN
+                        )
+                    )
+                    if (sslCertificateInfo.policyCpsUrls.isNotEmpty()) {
+                        add(
+                            ReportLine(
+                                "نشانی سیاست گواهی (CA Policy CPS)",
+                                sslCertificateInfo.policyCpsUrls.joinToString("\n"),
+                                MarkTone.INFO,
+                                isLtrValue = true,
+                                isMonospace = true
+                            )
+                        )
+                    }
+                    add(
+                        ReportLine(
+                            "شروع اعتبار (Valid From)",
+                            sslCertificateInfo.validFromFormatted,
+                            MarkTone.INFO,
+                            isLtrValue = true
+                        )
+                    )
+                    add(
+                        ReportLine(
+                            "تاریخ انقضا (Expiration Date / Valid Until)",
+                            sslCertificateInfo.validUntilFormatted,
+                            sslInfoTone,
+                            isLtrValue = true
+                        )
+                    )
+                    add(
+                        ReportLine(
+                            "اعتبار باقی‌مانده",
+                            sslCertificateInfo.expirationStatusFa,
+                            sslInfoTone
+                        )
+                    )
+                }
+            )
+        }
 
         // 2. Hostname Verification Section
         val hostTone = when (hostnameVerification.status) {

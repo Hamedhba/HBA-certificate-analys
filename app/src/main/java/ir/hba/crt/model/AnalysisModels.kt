@@ -225,6 +225,29 @@ fun interface ProgressListener {
     fun onProgress(progress: AnalysisProgress)
 }
 
+enum class ExpirationUrgency {
+    NORMAL,
+    APPROACHING_EXPIRATION,
+    EXPIRED,
+    NOT_YET_VALID
+}
+
+data class SslCertificateInfo(
+    val issuerCaName: String,
+    val issuerOrganization: String?,
+    val issuerCommonName: String?,
+    val purchaseProvider: String?,
+    val purchaseProviderNoteFa: String,
+    val policyCpsUrls: List<String>,
+    val validFromMillis: Long,
+    val validUntilMillis: Long,
+    val validFromFormatted: String,
+    val validUntilFormatted: String,
+    val daysRemaining: Long,
+    val expirationUrgency: ExpirationUrgency,
+    val expirationStatusFa: String
+)
+
 data class AnalysisResult(
     val endpoint: ParsedEndpoint,
     val analyzedAtMillis: Long,
@@ -233,6 +256,7 @@ data class AnalysisResult(
     val cipherSuite: String,
     val chainCollected: Boolean,
     val certificates: List<CertificateDetails>,
+    val sslCertificateInfo: SslCertificateInfo?,
     val hostnameVerification: HostnameVerificationResult,
     val trustValidation: TrustValidationResult,
     val revocation: RevocationResult,

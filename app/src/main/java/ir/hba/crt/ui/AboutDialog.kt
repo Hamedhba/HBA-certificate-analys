@@ -1,16 +1,21 @@
 package ir.hba.crt.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -21,16 +26,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import ir.hba.crt.R
 import ir.hba.crt.ui.theme.GoldBright
 import ir.hba.crt.ui.theme.GoldMutedContainer
 import ir.hba.crt.ui.theme.GoldPrimary
+import ir.hba.crt.ui.theme.JetBrainsMonoFontFamily
 import ir.hba.crt.ui.theme.NavyBorder
 import ir.hba.crt.ui.theme.NavySurface
 import ir.hba.crt.ui.theme.NavySurfaceElevated
@@ -40,6 +50,7 @@ import ir.hba.crt.ui.theme.TextSecondary
 
 @Composable
 fun AboutDialog(
+    onEmailClick: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -73,7 +84,7 @@ fun AboutDialog(
                         color = GoldBright
                     )
                     Text(
-                        text = "${stringResource(R.string.about_version)} • ${stringResource(R.string.about_author)}",
+                        text = stringResource(R.string.about_version),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -87,6 +98,65 @@ fun AboutDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = NavySurfaceElevated,
+                    border = BorderStroke(1.dp, NavyBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Person,
+                                    contentDescription = null,
+                                    tint = GoldPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.about_developer_label),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TextPrimary
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable(onClick = onEmailClick)
+                                    .padding(vertical = 4.dp)
+                                    .testTag("about_dialog_email_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Email,
+                                    contentDescription = stringResource(R.string.cd_email_developer),
+                                    tint = GoldPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.about_email_label),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        textDecoration = TextDecoration.Underline
+                                    ),
+                                    color = GoldBright
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Text(
                     text = "ابزار تخصصی بررسی گواهی‌های HTTPS (TLS / X.509)، اعتبارسنجی زنجیره اعتماد سیستم، تطابق نام میزبان و بررسی وضعیت ابطال از طریق OCSP و CRL.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -119,7 +189,7 @@ fun AboutDialog(
                     color = NavySurfaceElevated
                 ) {
                     Text(
-                        text = "H. Bazargani / CRT HBA",
+                        text = "Hamed Bazargani / CRT HBA",
                         style = MaterialTheme.typography.labelMedium,
                         color = GoldPrimary,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)

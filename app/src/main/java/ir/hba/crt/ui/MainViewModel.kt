@@ -6,6 +6,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import ir.hba.crt.data.DomainHistoryEntry
+import ir.hba.crt.data.DomainHistoryRepository
+import ir.hba.crt.data.SharedPrefsDomainHistoryStore
 import ir.hba.crt.engine.Analyzer
 import ir.hba.crt.engine.AnalyzerOutcome
 import ir.hba.crt.engine.NetworkConnectivityChecker
@@ -28,7 +31,9 @@ data class MainUiState(
     val result: AnalysisResult? = null,
     val errorMessageFa: String? = null,
     val errorDetail: String? = null,
-    val showAboutDialog: Boolean = false
+    val showAboutDialog: Boolean = false,
+    val domainHistory: List<DomainHistoryEntry> = emptyList(),
+    val showClearHistoryConfirm: Boolean = false
 )
 
 class AndroidConnectivityChecker(private val context: Context) : NetworkConnectivityChecker {
@@ -50,10 +55,15 @@ class MainViewModel @JvmOverloads constructor(
     private val analyzer: Analyzer = Analyzer(
         connectivityChecker = AndroidConnectivityChecker(application.applicationContext)
     ),
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val historyRepository: DomainHistoryRepository = SharedPrefsDomainHistoryStore(
+        application.applicationContext
+    )
 ) : AndroidViewModel(application) {
 
-    private val _uiState = MutableStateFlow(MainUiState())
+    private val _uiState = MutableStateFlow(
+        MainUiState(domainHistory = historyRepository.loadHistory())
+    )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     private var activeJob: Job? = null
@@ -68,6 +78,43 @@ class MainViewModel @JvmOverloads constructor(
 
     fun setAboutVisible(visible: Boolean) {
         _uiState.update { it.copy(showAboutDialog = visible) }
+    }
+
+    fun refreshHistory() {
+        _uiState.update { it.copy(domainHistory = historyRepository.loadHistory()) }
+    }
+
+    fun selectHistoryDomain(domain: String, analyzeImmediately: Boolean = false) {
+        _uiState.update {
+            it.copy(
+                inputText = domain,
+                errorMessageFa = null,
+                errorDetail = null
+            )
+        }
+        if (analyzeImmediately) {
+            startAnalysis()
+        }
+    }
+
+    fun requestClearHistory() {
+        if (_uiState.value.domainHistory.isNotEmpty()) {
+            _uiState.update { it.copy(showClearHistoryConfirm = true) }
+        }
+    }
+
+    fun dismissClearHistory() {
+        _uiState.update { it.copy(showClearHistoryConfirm = false) }
+    }
+
+    fun confirmClearHistory() {
+        val updated = historyRepository.clearHistory()
+        _uiState.update {
+            it.copy(
+                domainHistory = updated,
+                showClearHistoryConfirm = false
+            )
+        }
     }
 
     fun startAnalysis() {
@@ -95,11 +142,22 @@ class MainViewModel @JvmOverloads constructor(
                 }
                 when (outcome) {
                     is AnalyzerOutcome.Success -> {
+                        val endpoint = outcome.result.endpoint
+                        val historyKey = if (endpoint.port == 443) {
+                            endpoint.normalizedHost
+                        } else {
+                            endpoint.displayAuthority
+                        }
+                        val updatedHistory = historyRepository.recordDomain(
+                            domain = historyKey,
+                            timestampMillis = outcome.result.analyzedAtMillis
+                        )
                         _uiState.update {
                             it.copy(
                                 isAnalyzing = false,
                                 progress = null,
                                 result = outcome.result,
+                                domainHistory = updatedHistory,
                                 errorMessageFa = null,
                                 errorDetail = null
                             )

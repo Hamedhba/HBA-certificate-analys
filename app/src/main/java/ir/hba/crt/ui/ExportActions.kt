@@ -43,4 +43,22 @@ object ExportActions {
             false
         }
     }
+
+    fun buildEmailIntent(emailAddress: String): Intent {
+        return Intent(Intent.ACTION_SENDTO).apply {
+            data = Uri.parse("mailto:$emailAddress")
+        }
+    }
+
+    fun launchEmail(context: Context, emailAddress: String): Boolean {
+        return try {
+            val emailIntent = buildEmailIntent(emailAddress)
+            context.startActivity(emailIntent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
 }

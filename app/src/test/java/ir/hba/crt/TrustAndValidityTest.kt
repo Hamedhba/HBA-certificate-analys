@@ -164,4 +164,131 @@ class TrustAndValidityTest {
         assertEquals(RevocationState.UNKNOWN, rev.overallState)
         assertTrue(rev.summaryFa.contains("مخزن اعتماد"))
     }
+
+    @Test
+    fun `extractSslCertificateInfo distinguishes CA from purchase provider and flags urgency`() {
+        val (rootCert, rootKey) = TestPkiFixtures.createSelfSignedRoot("Global Example Root CA")
+        val (interCert, interKey) = TestPkiFixtures.createIntermediateCa("Example Issuing CA", rootCert, rootKey)
+
+        val now = Date(1_750_000_000_000L)
+        val dayMs = 86_400_000L
+
+        // 1. Normal (> 30 days remaining)
+        val (normalCert, _) = TestPkiFixtures.createLeafCert(
+            cn = "normal.example.com",
+            issuerCert = interCert,
+            issuerKeyPair = interKey,
+            dnsSans = listOf("normal.example.com"),
+            notBefore = Date(now.time - 10L * dayMs),
+            notAfter = Date(now.time + 90L * dayMs)
+        )
+        val normalInfo = CertificateInspector.extractSslCertificateInfo(normalCert, now, java.util.Locale.US)
+        assertTrue(normalInfo.issuerCaName.contains("Example Issuing CA"))
+        assertEquals(null, normalInfo.purchaseProvider)
+        assertTrue(normalInfo.purchaseProviderNoteFa.contains("Purchase provider could not be identified"))
+        assertEquals(ir.hba.crt.model.ExpirationUrgency.NORMAL, normalInfo.expirationUrgency)
+        assertEquals(90L, normalInfo.daysRemaining)
+
+        // 2. Approaching expiration (<= 30 days remaining)
+        val (soonCert, _) = TestPkiFixtures.createLeafCert(
+            cn = "soon.example.com",
+            issuerCert = interCert,
+            issuerKeyPair = interKey,
+            dnsSans = listOf("soon.example.com"),
+            notBefore = Date(now.time - 60L * dayMs),
+            notAfter = Date(now.time + 15L * dayMs)
+        )
+        val soonInfo = CertificateInspector.extractSslCertificateInfo(soonCert, now, java.util.Locale.US)
+        assertEquals(ir.hba.crt.model.ExpirationUrgency.APPROACHING_EXPIRATION, soonInfo.expirationUrgency)
+        assertEquals(15L, soonInfo.daysRemaining)
+
+        // 3. Expired
+        val (expiredCert, _) = TestPkiFixtures.createLeafCert(
+            cn = "expired.example.com",
+            issuerCert = interCert,
+            issuerKeyPair = interKey,
+            dnsSans = listOf("expired.example.com"),
+            notBefore = Date(now.time - 60L * dayMs),
+            notAfter = Date(now.time - 3L * dayMs)
+        )
+        val expiredInfo = CertificateInspector.extractSslCertificateInfo(expiredCert, now, java.util.Locale.US)
+        assertEquals(ir.hba.crt.model.ExpirationUrgency.EXPIRED, expiredInfo.expirationUrgency)
+        assertTrue(expiredInfo.daysRemaining < 0)
+
+        // 4. Not yet valid
+        val (futureCert, _) = TestPkiFixtures.createLeafCert(
+            cn = "future.example.com",
+            issuerCert = interCert,
+            issuerKeyPair = interKey,
+            dnsSans = listOf("future.example.com"),
+            notBefore = Date(now.time + 5L * dayMs),
+            notAfter = Date(now.time + 90L * dayMs)
+        )
+        val futureInfo = CertificateInspector.extractSslCertificateInfo(futureCert, now, java.util.Locale.US)
+        assertEquals(ir.hba.crt.model.ExpirationUrgency.NOT_YET_VALID, futureInfo.expirationUrgency)
+    }
+
+    @Test
+    fun `ReportGenerator includes SSL Certificate Information section in UI and plainTextReport`() {
+        val (rootCert, rootKey) = TestPkiFixtures.createSelfSignedRoot()
+        val (leafCert, _) = TestPkiFixtures.createLeafCert(
+            cn = "shop.example.com",
+            issuerCert = rootCert,
+            issuerKeyPair = rootKey,
+            dnsSans = listOf("shop.example.com")
+        )
+        val now = Date()
+        val inspected = CertificateInspector.inspectChain(listOf(leafCert, rootCert), now)
+        val sslInfo = CertificateInspector.extractSslCertificateInfo(leafCert, now)
+        val endpoint = ir.hba.crt.model.ParsedEndpoint(
+            originalInput = "shop.example.com",
+            normalizedHost = "shop.example.com",
+            asciiHost = "shop.example.com",
+            port = 443,
+            isIpAddress = false,
+            isIpv6 = false
+        )
+        val built = ir.hba.crt.report.ReportGenerator.build(
+            endpoint = endpoint,
+            analyzedAtMillis = now.time,
+            resolvedIpAddress = "93.184.216.34",
+            tlsProtocol = "TLSv1.3",
+            cipherSuite = "TLS_AES_256_GCM_SHA384",
+            chainCollected = true,
+            certificates = inspected,
+            sslCertificateInfo = sslInfo,
+            hostnameVerification = ir.hba.crt.model.HostnameVerificationResult(
+                status = ir.hba.crt.model.HostnameVerificationStatus.VERIFIED,
+                matchedBy = "SAN DNS",
+                matchedPattern = "shop.example.com",
+                explanationFa = "تأیید شد"
+            ),
+            trustValidation = ir.hba.crt.model.TrustValidationResult(
+                isTrustedBySystem = true,
+                chainLength = 2,
+                chainOrderValid = true,
+                chainOrderNoteFa = "معتبر"
+            ),
+            revocation = ir.hba.crt.model.RevocationResult(
+                overallState = RevocationState.UNKNOWN,
+                summaryFa = "نامشخص",
+                ocsp = ir.hba.crt.model.OcspResult(
+                    outcome = ir.hba.crt.model.OcspCheckOutcome.NO_ENDPOINT,
+                    state = RevocationState.UNKNOWN,
+                    detailFa = "ندارد"
+                ),
+                crl = ir.hba.crt.model.CrlResult(
+                    outcome = ir.hba.crt.model.CrlCheckOutcome.UNKNOWN,
+                    state = RevocationState.UNKNOWN,
+                    detailFa = "ندارد"
+                )
+            )
+        )
+
+        val sslSection = built.sections.find { it.id == "ssl_certificate_info" }
+        assertNotNull(sslSection)
+        assertTrue(sslSection!!.titleFa.contains("SSL Certificate Information"))
+        assertTrue(built.plainTextReport.contains("SSL Certificate Information"))
+        assertTrue(built.plainTextReport.contains("Purchase provider could not be identified"))
+    }
 }
