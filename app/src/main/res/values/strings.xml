@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">HBA SSL analys</string>
+    <string name="app_name">CRT HBA</string>
     <string name="app_subtitle">آنالیز سرتیفیکیت</string>
     <string name="app_description">بررسی اعتبار و ابطال گواهی‌های HTTPS</string>
     <string name="input_label">نشانی دامنه یا HTTPS</string>
