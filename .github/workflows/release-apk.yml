@@ -1,5 +1,4 @@
-name: Build Signed Release APK
-# CRT HBA package migration: build the com.hba.crt application sources.
+name: Build Signed Release APK and AAB
 
 on:
   push:
@@ -17,7 +16,7 @@ permissions:
 
 jobs:
   release:
-    name: Build and publish signed Android APK
+    name: Build and publish signed Android APK and AAB
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -47,7 +46,7 @@ jobs:
           test -s "$GITHUB_WORKSPACE/my-upload-key.jks"
           echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
 
-      - name: Build signed GitHub-channel release APK
+      - name: Build signed GitHub-channel release APK and AAB
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -55,40 +54,29 @@ jobs:
           test -n "$STORE_PASSWORD" || { echo "Missing GitHub secret: STORE_PASSWORD"; exit 1; }
           test -n "$KEY_PASSWORD" || { echo "Missing GitHub secret: KEY_PASSWORD"; exit 1; }
           chmod +x ./gradlew
-          for attempt in 1 2 3; do
-            if ./gradlew :app:assembleRelease -PdistributionChannel=GITHUB --no-daemon --stacktrace; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Gradle build failed; waiting 45 seconds before retry $((attempt + 1))/3."
-              sleep 45
-            fi
-          done
-          exit 1
+          ./gradlew :app:assembleRelease :app:bundleRelease -PdistributionChannel=GITHUB --no-daemon --stacktrace
 
-      - name: Verify GitHub channel BuildConfig, manifest, and APK signature
+      - name: Verify GitHub channel BuildConfig, manifest, and signatures
         run: |
           BUILD_CONFIG="app/build/generated/source/buildConfig/release/com/hba/crt/BuildConfig.java"
-          grep -q 'DISTRIBUTION_CHANNEL = "GITHUB"' "$BUILD_CONFIG" || {
-            echo "ERROR: Refusing to publish non-GITHUB channel build to GitHub Releases."
-            cat "$BUILD_CONFIG" || true
-            exit 1
-          }
-          grep -q 'CAN_INSTALL_APKS = true' "$BUILD_CONFIG" || {
-            echo "ERROR: GitHub release BuildConfig must have CAN_INSTALL_APKS = true."
-            cat "$BUILD_CONFIG" || true
-            exit 1
-          }
+          grep -q 'DISTRIBUTION_CHANNEL = "GITHUB"' "$BUILD_CONFIG"
+          grep -q 'CAN_INSTALL_APKS = true' "$BUILD_CONFIG"
           APK="app/build/outputs/apk/release/app-release.apk"
+          AAB="app/build/outputs/bundle/release/app-release.aab"
           test -s "$APK"
+          test -s "$AAB"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          jarsigner -verify -verbose -certs "$AAB"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.6
+          tag_name: v1.0.8
           target_commitish: main
-          name: HBA CRT analys v1.0.6
+          name: HBA CRT analys v1.0.8
           generate_release_notes: true
           fail_on_unmatched_files: true
-          files: app/build/outputs/apk/release/app-release.apk
+          overwrite_files: true
+          files: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/bundle/release/app-release.aab
