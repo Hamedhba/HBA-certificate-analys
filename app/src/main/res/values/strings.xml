@@ -32,12 +32,11 @@
     <string name="update_later_button">Later</string>
     <string name="update_downloading_title">در حال دانلود نسخه جدید</string>
     <string name="update_verifying_apk">در حال بررسی سلامت و امضای دیجیتال فایل APK...</string>
-    <string name="update_install_confirm_title">تأیید نصب نسخه جدید</string>
-    <string name="update_install_confirm_button">نصب نسخه جدید</string>
-    <string name="update_unknown_sources_title">نیاز به مجوز نصب برنامه</string>
-    <string name="update_unknown_sources_message">برای نصب فایل به‌روزرسانی‌شده از طریق نصب‌کننده رسمی اندروید، لطفاً اجازه نصب از این منبع را در تنظیمات فعال کنید.</string>
-    <string name="update_open_settings">باز کردن تنظیمات</string>
-    <string name="update_installer_error">امکان اجرای نصب‌کننده بسته اندروید وجود نداشت.</string>
+    <string name="update_ready_to_save_title">آماده ذخیره و نصب دستی</string>
+    <string name="update_save_apk_button">ذخیره فایل APK</string>
+    <string name="update_open_github_release_button">صفحه انتشار GitHub</string>
+    <string name="update_apk_saved_message">فایل APK ذخیره شد. برای نصب، آن را از مدیر فایل یا اعلان دانلود باز کنید.</string>
+    <string name="update_apk_save_error">خطا در ذخیره فایل APK.</string>
     <string name="update_store_open_error">امکان باز کردن صفحه فروشگاه وجود نداشت.</string>
     <string name="history_recent_title">دامنه‌های اخیر</string>
     <string name="history_clear">پاک کردن تاریخچه</string>

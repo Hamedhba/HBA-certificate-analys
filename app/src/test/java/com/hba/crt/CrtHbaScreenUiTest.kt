@@ -288,7 +288,7 @@ class CrtHbaScreenUiTest {
     }
 
     @Test
-    fun `ready to install state requires explicit user confirmation dialog`() {
+    fun `ready to save state offers manual APK save and GitHub release page without install permission dialogs`() {
         val release = GitHubReleaseInfo(
             tagName = "v2.0.0",
             name = "v2.0.0",
@@ -308,7 +308,7 @@ class CrtHbaScreenUiTest {
             CrtHbaTheme {
                 CrtHbaScreen(
                     state = MainUiState(
-                        updateFlowState = UpdateFlowState.ReadyToInstall(
+                        updateFlowState = UpdateFlowState.ReadyToSave(
                             release = release,
                             apkFile = File("/tmp/dummy.apk"),
                             sha256Hex = "abcdef1234567890abcdef1234567890"
@@ -334,8 +334,11 @@ class CrtHbaScreenUiTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("install_confirm_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("confirm_install_button").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("cancel_install_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("save_apk_ready_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("save_apk_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("open_github_release_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cancel_save_apk_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("unknown_sources_dialog").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("install_confirm_dialog").assertDoesNotExist()
     }
 }

@@ -20,7 +20,7 @@ android {
   require(requestedChannel in supportedChannels) {
     "Unsupported distributionChannel '$requestedChannel'. Allowed values: $supportedChannels"
   }
-  val defaultCanInstallApks = requestedChannel == "GITHUB"
+  val isGitHubChannel = requestedChannel == "GITHUB"
 
   defaultConfig {
     applicationId = "com.hba.crt"
@@ -30,7 +30,7 @@ android {
     versionName = "1.0.8"
 
     buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"$requestedChannel\"")
-    buildConfigField("boolean", "CAN_INSTALL_APKS", defaultCanInstallApks.toString())
+    buildConfigField("boolean", "CAN_INSTALL_APKS", "false")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -84,20 +84,12 @@ android {
   }
 
   sourceSets {
-    val defaultOverlayDir = if (defaultCanInstallApks) "src/github" else "src/store"
+    val defaultOverlayDir = if (isGitHubChannel) "src/github" else "src/store"
     getByName("debug") {
-      manifest.srcFile("$defaultOverlayDir/AndroidManifest.xml")
       kotlin.directories.add("$defaultOverlayDir/java")
-      if (defaultCanInstallApks) {
-        res.directories.add("src/github/res")
-      }
     }
     getByName("release") {
-      manifest.srcFile("$defaultOverlayDir/AndroidManifest.xml")
       kotlin.directories.add("$defaultOverlayDir/java")
-      if (defaultCanInstallApks) {
-        res.directories.add("src/github/res")
-      }
     }
     getByName("googlePlayRelease") {
       kotlin.directories.add("src/store/java")

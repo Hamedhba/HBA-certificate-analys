@@ -104,7 +104,6 @@ import com.hba.crt.ui.theme.OnGold
 import com.hba.crt.ui.theme.TextPrimary
 import com.hba.crt.ui.theme.TextSecondary
 import com.hba.crt.ui.theme.ToneFailedFg
-import com.hba.crt.updater.ApkInstaller
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -137,23 +136,27 @@ fun CrtHbaRoute(viewModel: MainViewModel) {
         }
     }
 
-    val unknownSourcesSettingsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) {
-        viewModel.setUnknownSourcesDialogVisible(false)
-        val ready = state.updateFlowState as? UpdateFlowState.ReadyToInstall
-        if (BuildConfig.CAN_INSTALL_APKS &&
-            ready != null &&
-            viewModel.isGitHubDirectInstallPermitted() &&
-            ApkInstaller.canRequestPackageInstalls(context)
-        ) {
-            val launched = ApkInstaller.launchOfficialPackageInstaller(context, ready.apkFile)
-            if (!launched) {
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar(context.getString(R.string.update_installer_error))
-                }
-            } else {
+    val saveApkLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")
+    ) { uri ->
+        val ready = state.updateFlowState as? UpdateFlowState.ReadyToSave
+        if (uri == null) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(context.getString(R.string.msg_save_cancelled))
+            }
+            return@rememberLauncherForActivityResult
+        }
+        if (ready == null || !viewModel.isGitHubApkDownloadPermitted()) {
+            return@rememberLauncherForActivityResult
+        }
+
+        val saveResult = ExportActions.copyFileToUri(context, ready.apkFile, uri)
+        coroutineScope.launch {
+            if (saveResult.isSuccess) {
                 viewModel.dismissUpdateFlow()
+                snackbarHostState.showSnackbar(context.getString(R.string.update_apk_saved_message))
+            } else {
+                snackbarHostState.showSnackbar(context.getString(R.string.update_apk_save_error))
             }
         }
     }
@@ -176,21 +179,22 @@ fun CrtHbaRoute(viewModel: MainViewModel) {
         }
     }
 
-    val handleConfirmInstall: () -> Unit = {
-        val ready = state.updateFlowState as? UpdateFlowState.ReadyToInstall
-        if (BuildConfig.CAN_INSTALL_APKS && ready != null && viewModel.isGitHubDirectInstallPermitted()) {
-            if (ApkInstaller.canRequestPackageInstalls(context)) {
-                val launched = ApkInstaller.launchOfficialPackageInstaller(context, ready.apkFile)
-                if (!launched) {
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar(context.getString(R.string.update_installer_error))
-                    }
-                } else {
-                    viewModel.dismissUpdateFlow()
-                }
-            } else {
-                viewModel.setUnknownSourcesDialogVisible(true)
+    val handleSaveDownloadedApk: () -> Unit = {
+        val ready = state.updateFlowState as? UpdateFlowState.ReadyToSave
+        if (ready != null && viewModel.isGitHubApkDownloadPermitted()) {
+            val suggestedName = ready.release.apkAsset.name.ifBlank { "HBA-CRT-analys-update.apk" }
+            saveApkLauncher.launch(suggestedName)
+        }
+    }
+
+    val handleOpenGitHubRelease: () -> Unit = {
+        val opened = viewModel.openGitHubReleasePage(context)
+        if (!opened) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(context.getString(R.string.update_store_open_error))
             }
+        } else {
+            viewModel.dismissUpdateFlow()
         }
     }
 
@@ -238,15 +242,8 @@ fun CrtHbaRoute(viewModel: MainViewModel) {
         onStoreUpdateNow = handleStoreUpdateNow,
         onUpdateLater = viewModel::dismissUpdateNotificationLater,
         onCancelDownload = viewModel::cancelUpdateDownload,
-        onConfirmInstall = handleConfirmInstall,
-        onOpenUnknownSourcesSettings = {
-            if (BuildConfig.CAN_INSTALL_APKS && viewModel.isGitHubDirectInstallPermitted()) {
-                unknownSourcesSettingsLauncher.launch(
-                    ApkInstaller.buildManageUnknownSourcesIntent(context)
-                )
-            }
-        },
-        onDismissUnknownSourcesDialog = { viewModel.setUnknownSourcesDialogVisible(false) },
+        onSaveDownloadedApk = handleSaveDownloadedApk,
+        onOpenGitHubRelease = handleOpenGitHubRelease,
         onDismissUpdateError = viewModel::dismissUpdateFlow,
         onShareReport = {
             val report = state.result?.plainTextReport ?: return@CrtHbaScreen
@@ -294,9 +291,8 @@ fun CrtHbaScreen(
     onStoreUpdateNow: () -> Unit = {},
     onUpdateLater: () -> Unit = {},
     onCancelDownload: () -> Unit = {},
-    onConfirmInstall: () -> Unit = {},
-    onOpenUnknownSourcesSettings: () -> Unit = {},
-    onDismissUnknownSourcesDialog: () -> Unit = {},
+    onSaveDownloadedApk: () -> Unit = {},
+    onOpenGitHubRelease: () -> Unit = {},
     onDismissUpdateError: () -> Unit = {},
     onShareReport: () -> Unit,
     onSaveTxt: () -> Unit,
@@ -498,14 +494,12 @@ fun CrtHbaScreen(
 
         UpdateFlowDialogs(
             updateFlowState = state.updateFlowState,
-            showUnknownSourcesPermissionDialog = state.showUnknownSourcesPermissionDialog,
             onUpdateNow = onUpdateNow,
             onStoreUpdateNow = onStoreUpdateNow,
             onLater = onUpdateLater,
             onCancelDownload = onCancelDownload,
-            onConfirmInstall = onConfirmInstall,
-            onOpenUnknownSourcesSettings = onOpenUnknownSourcesSettings,
-            onDismissUnknownSourcesDialog = onDismissUnknownSourcesDialog,
+            onSaveDownloadedApk = onSaveDownloadedApk,
+            onOpenGitHubRelease = onOpenGitHubRelease,
             onDismissError = onDismissUpdateError
         )
     }

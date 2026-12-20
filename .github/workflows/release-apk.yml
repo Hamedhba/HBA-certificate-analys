@@ -60,11 +60,28 @@ jobs:
         run: |
           BUILD_CONFIG="app/build/generated/source/buildConfig/release/com/hba/crt/BuildConfig.java"
           grep -q 'DISTRIBUTION_CHANNEL = "GITHUB"' "$BUILD_CONFIG"
-          grep -q 'CAN_INSTALL_APKS = true' "$BUILD_CONFIG"
+          grep -q 'CAN_INSTALL_APKS = false' "$BUILD_CONFIG"
+          MERGED_MANIFEST="app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml"
+          if grep -q 'REQUEST_INSTALL_PACKAGES' "$MERGED_MANIFEST"; then
+            echo "ERROR: GitHub release merged manifest must not declare REQUEST_INSTALL_PACKAGES."
+            exit 1
+          fi
+          if grep -q 'androidx.core.content.FileProvider' "$MERGED_MANIFEST"; then
+            echo "ERROR: GitHub release merged manifest must not declare APK FileProvider."
+            exit 1
+          fi
           APK="app/build/outputs/apk/release/app-release.apk"
           AAB="app/build/outputs/bundle/release/app-release.aab"
           test -s "$APK"
           test -s "$AAB"
+          if "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions "$APK" | grep -q 'REQUEST_INSTALL_PACKAGES'; then
+            echo "ERROR: GitHub release APK declares REQUEST_INSTALL_PACKAGES."
+            exit 1
+          fi
+          if unzip -p "$AAB" base/manifest/AndroidManifest.xml | grep -aq 'REQUEST_INSTALL_PACKAGES'; then
+            echo "ERROR: GitHub release AAB base/manifest/AndroidManifest.xml contains REQUEST_INSTALL_PACKAGES."
+            exit 1
+          fi
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           jarsigner -verify -verbose -certs "$AAB"
 

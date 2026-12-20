@@ -128,7 +128,7 @@ class UpdateChannelIsolationRobolectricTest {
         assertEquals(0, bazaarCalls)
         assertEquals(DistributionChannel.GITHUB, vm.uiState.value.distributionChannel)
         assertTrue(vm.uiState.value.updateFlowState is UpdateFlowState.UpdateAvailable)
-        assertTrue(vm.isGitHubDirectInstallPermitted())
+        assertTrue(vm.isGitHubApkDownloadPermitted())
     }
 
     @Test
@@ -184,7 +184,7 @@ class UpdateChannelIsolationRobolectricTest {
         assertEquals(0, bazaarCalls)
         assertEquals(DistributionChannel.GOOGLE_PLAY, vm.uiState.value.distributionChannel)
         assertTrue(vm.uiState.value.updateFlowState is UpdateFlowState.Idle)
-        assertFalse(vm.isGitHubDirectInstallPermitted())
+        assertFalse(vm.isGitHubApkDownloadPermitted())
 
         // Manual check triggers Play check only and never GitHub
         vm.checkForUpdates(isManual = true)
@@ -247,7 +247,7 @@ class UpdateChannelIsolationRobolectricTest {
         assertEquals(0, playCalls)
         assertEquals(1, bazaarCalls)
         assertEquals(DistributionChannel.BAZAAR, vm.uiState.value.distributionChannel)
-        assertFalse(vm.isGitHubDirectInstallPermitted())
+        assertFalse(vm.isGitHubApkDownloadPermitted())
 
         val flowState = vm.uiState.value.updateFlowState
         assertTrue(flowState is UpdateFlowState.StoreUpdateAvailable)

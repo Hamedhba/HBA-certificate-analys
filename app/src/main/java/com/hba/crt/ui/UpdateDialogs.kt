@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -57,14 +56,12 @@ import java.util.Locale
 @Composable
 fun UpdateFlowDialogs(
     updateFlowState: UpdateFlowState,
-    showUnknownSourcesPermissionDialog: Boolean,
     onUpdateNow: () -> Unit,
     onStoreUpdateNow: () -> Unit = {},
     onLater: () -> Unit,
     onCancelDownload: () -> Unit,
-    onConfirmInstall: () -> Unit,
-    onOpenUnknownSourcesSettings: () -> Unit,
-    onDismissUnknownSourcesDialog: () -> Unit,
+    onSaveDownloadedApk: () -> Unit,
+    onOpenGitHubRelease: () -> Unit,
     onDismissError: () -> Unit
 ) {
     when (updateFlowState) {
@@ -401,128 +398,90 @@ fun UpdateFlowDialogs(
             )
         }
 
-        is UpdateFlowState.ReadyToInstall -> {
-            if (showUnknownSourcesPermissionDialog) {
-                AlertDialog(
-                    onDismissRequest = onDismissUnknownSourcesDialog,
-                    containerColor = NavySurface,
-                    titleContentColor = TextPrimary,
-                    textContentColor = TextSecondary,
-                    modifier = Modifier.testTag("unknown_sources_dialog"),
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Filled.Security, contentDescription = null, tint = GoldPrimary)
-                            Text(
-                                text = stringResource(R.string.update_unknown_sources_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = GoldBright
-                            )
-                        }
-                    },
-                    text = {
+        is UpdateFlowState.ReadyToSave -> {
+            AlertDialog(
+                onDismissRequest = onCancelDownload,
+                containerColor = NavySurface,
+                titleContentColor = TextPrimary,
+                textContentColor = TextSecondary,
+                modifier = Modifier.testTag("save_apk_ready_dialog"),
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = ToneVerifiedFg
+                        )
                         Text(
-                            text = stringResource(R.string.update_unknown_sources_message),
+                            text = stringResource(R.string.update_ready_to_save_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = GoldBright
+                        )
+                    }
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "فایل به‌روزرسانی نسخه v${updateFlowState.release.version.displayString} دانلود و امضای دیجیتال آن تأیید شد. برای حفظ امنیت، نصب مستقیم از داخل برنامه غیرفعال است؛ فایل APK را ذخیره کنید و به صورت دستی از طریق نصب‌کننده سیستم اندروید نصب نمایید.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary
                         )
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = onOpenUnknownSourcesSettings,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = GoldPrimary,
-                                contentColor = OnGold
-                            ),
-                            modifier = Modifier.testTag("open_install_settings_button")
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = NavySurfaceElevated,
+                            border = BorderStroke(1.dp, NavyBorder),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(stringResource(R.string.update_open_settings))
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(
-                            onClick = onDismissUnknownSourcesDialog,
-                            colors = ButtonDefaults.textButtonColors(contentColor = TextSecondary)
-                        ) {
-                            Text(stringResource(R.string.action_cancel))
-                        }
-                    }
-                )
-            } else {
-                AlertDialog(
-                    onDismissRequest = onCancelDownload,
-                    containerColor = NavySurface,
-                    titleContentColor = TextPrimary,
-                    textContentColor = TextSecondary,
-                    modifier = Modifier.testTag("install_confirm_dialog"),
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = null,
-                                tint = ToneVerifiedFg
-                            )
-                            Text(
-                                text = stringResource(R.string.update_install_confirm_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = GoldBright
-                            )
-                        }
-                    },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "فایل به‌روزرسانی نسخه v${updateFlowState.release.version.displayString} با موفقیت دانلود شد و اصالت امضای دیجیتال آن تأیید گردید. آیا مایل به اجرای نصب‌کننده رسمی اندروید هستید؟",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextPrimary
-                            )
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = NavySurfaceElevated,
-                                border = BorderStroke(1.dp, NavyBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                    Text(
-                                        text = "SHA-256: ${updateFlowState.sha256Hex.take(24)}...",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = JetBrainsMonoFontFamily
-                                        ),
-                                        color = TextSecondary,
-                                        modifier = Modifier.padding(10.dp)
-                                    )
-                                }
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    text = "SHA-256: ${updateFlowState.sha256Hex.take(24)}...",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = JetBrainsMonoFontFamily
+                                    ),
+                                    color = TextSecondary,
+                                    modifier = Modifier.padding(10.dp)
+                                )
                             }
                         }
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = onConfirmInstall,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = GoldPrimary,
-                                contentColor = OnGold
-                            ),
-                            modifier = Modifier.testTag("confirm_install_button")
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = onSaveDownloadedApk,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GoldPrimary,
+                            contentColor = OnGold
+                        ),
+                        modifier = Modifier.testTag("save_apk_button")
+                    ) {
+                        Text(stringResource(R.string.update_save_apk_button))
+                    }
+                },
+                dismissButton = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = onOpenGitHubRelease,
+                            colors = ButtonDefaults.textButtonColors(contentColor = GoldBright),
+                            modifier = Modifier.testTag("open_github_release_button")
                         ) {
-                            Text(stringResource(R.string.update_install_confirm_button))
+                            Text(stringResource(R.string.update_open_github_release_button))
                         }
-                    },
-                    dismissButton = {
                         TextButton(
                             onClick = onCancelDownload,
                             colors = ButtonDefaults.textButtonColors(contentColor = TextSecondary),
-                            modifier = Modifier.testTag("cancel_install_button")
+                            modifier = Modifier.testTag("cancel_save_apk_button")
                         ) {
                             Text(stringResource(R.string.action_cancel))
                         }
                     }
-                )
-            }
+                }
+            )
         }
 
         is UpdateFlowState.Error -> {

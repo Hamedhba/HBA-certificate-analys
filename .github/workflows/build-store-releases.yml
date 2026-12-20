@@ -82,6 +82,10 @@ jobs:
           fi
           APK="app/build/outputs/apk/googlePlayRelease/app-googlePlayRelease.apk"
           test -s "$APK"
+          if "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions "$APK" | grep -q 'REQUEST_INSTALL_PACKAGES'; then
+            echo "ERROR: Google Play APK declares REQUEST_INSTALL_PACKAGES."
+            exit 1
+          fi
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
 
       - name: Upload Google Play artifacts (never published to GitHub Releases)
@@ -152,6 +156,10 @@ jobs:
           fi
           APK="app/build/outputs/apk/bazaarRelease/app-bazaarRelease.apk"
           test -s "$APK"
+          if "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions "$APK" | grep -q 'REQUEST_INSTALL_PACKAGES'; then
+            echo "ERROR: Cafe Bazaar APK declares REQUEST_INSTALL_PACKAGES."
+            exit 1
+          fi
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
 
       - name: Upload Cafe Bazaar APK artifact (never published to GitHub Releases)

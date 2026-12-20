@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.hba.crt.R
+import java.io.File
 import java.nio.charset.StandardCharsets
 
 object ExportActions {
@@ -19,6 +20,21 @@ object ExportActions {
             outputStream.use { stream ->
                 stream.write(reportText.toByteArray(StandardCharsets.UTF_8))
                 stream.flush()
+            }
+        }
+    }
+
+    fun copyFileToUri(context: Context, sourceFile: File, targetUri: Uri): Result<Unit> {
+        return runCatching {
+            require(sourceFile.exists() && sourceFile.isFile) { "Source file does not exist" }
+            val outputStream = context.contentResolver.openOutputStream(targetUri, "w")
+                ?: context.contentResolver.openOutputStream(targetUri)
+                ?: throw IllegalStateException("Cannot open output stream for target URI")
+            sourceFile.inputStream().use { input ->
+                outputStream.use { output ->
+                    input.copyTo(output)
+                    output.flush()
+                }
             }
         }
     }

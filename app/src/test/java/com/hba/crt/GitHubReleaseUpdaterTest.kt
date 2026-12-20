@@ -1,13 +1,10 @@
 package com.hba.crt
 
 import android.content.Context
-import android.content.Intent
-import android.os.Build
-import android.provider.Settings
+import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import com.hba.crt.updater.ApkDownloadOutcome
 import com.hba.crt.updater.ApkDownloader
-import com.hba.crt.updater.ApkInstaller
 import com.hba.crt.updater.ApkMetadataReader
 import com.hba.crt.updater.ApkVerificationOutcome
 import com.hba.crt.updater.ApkVerifier
@@ -268,23 +265,19 @@ class GitHubReleaseUpdaterTest {
     }
 
     @Test
-    fun `apk installer builds FileProvider install intent and unknown sources settings intent`() {
+    fun `merged app manifest does not request REQUEST_INSTALL_PACKAGES permission`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val fakeApk = File(updatesDir, "crt-hba-update.apk").apply { writeText("PK\u0003\u0004") }
-
-        val installIntent = ApkInstaller.buildInstallIntent(context, fakeApk)
-        assertEquals(Intent.ACTION_VIEW, installIntent.action)
-        assertEquals("application/vnd.android.package-archive", installIntent.type)
-        assertNotNull(installIntent.data)
-        assertEquals("${context.packageName}.fileprovider", installIntent.data?.authority)
-        assertTrue((installIntent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
-
-        val settingsIntent = ApkInstaller.buildManageUnknownSourcesIntent(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            assertEquals(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, settingsIntent.action)
-            assertEquals("package:${context.packageName}", settingsIntent.dataString)
-        }
-        fakeApk.delete()
+        @Suppress("DEPRECATION")
+        val packageInfo = context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_PERMISSIONS
+        )
+        val requestedPermissions = packageInfo.requestedPermissions?.toList().orEmpty()
+        assertFalse(
+            "App must never declare REQUEST_INSTALL_PACKAGES",
+            requestedPermissions.contains("android.permission.REQUEST_INSTALL_PACKAGES")
+        )
+        assertTrue(requestedPermissions.contains("android.permission.INTERNET"))
+        assertTrue(requestedPermissions.contains("android.permission.ACCESS_NETWORK_STATE"))
     }
 }

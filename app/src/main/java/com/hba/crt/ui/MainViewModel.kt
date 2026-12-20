@@ -66,7 +66,7 @@ sealed interface UpdateFlowState {
         val release: GitHubReleaseInfo
     ) : UpdateFlowState
 
-    data class ReadyToInstall(
+    data class ReadyToSave(
         val release: GitHubReleaseInfo,
         val apkFile: File,
         val sha256Hex: String
@@ -93,8 +93,7 @@ data class MainUiState(
     val updateCheckStatusMessage: String? = null,
     val updateCheckStatusIsError: Boolean = false,
     val updateCheckStatusActionLabel: String? = null,
-    val updateFlowState: UpdateFlowState = UpdateFlowState.Idle,
-    val showUnknownSourcesPermissionDialog: Boolean = false
+    val updateFlowState: UpdateFlowState = UpdateFlowState.Idle
 )
 
 class AndroidConnectivityChecker(private val context: Context) : NetworkConnectivityChecker {
@@ -376,15 +375,12 @@ class MainViewModel @JvmOverloads constructor(
             else -> Unit
         }
         _uiState.update {
-            it.copy(
-                updateFlowState = UpdateFlowState.Idle,
-                showUnknownSourcesPermissionDialog = false
-            )
+            it.copy(updateFlowState = UpdateFlowState.Idle)
         }
     }
 
     fun startUpdateDownload() {
-        if (!BuildConfig.CAN_INSTALL_APKS) return
+        if (!isGitHubApkDownloadPermitted()) return
         val available = _uiState.value.updateFlowState as? UpdateFlowState.UpdateAvailable ?: return
         if (downloadJob?.isActive == true) return
 
@@ -393,7 +389,7 @@ class MainViewModel @JvmOverloads constructor(
             _uiState.update {
                 it.copy(
                     updateFlowState = UpdateFlowState.Error(
-                        message = "دانلود مستقیم APK فقط برای نسخه GitHub مجاز است."
+                        message = "دانلود APK فقط برای نسخه GitHub مجاز است."
                     )
                 )
             }
@@ -442,7 +438,7 @@ class MainViewModel @JvmOverloads constructor(
                     is GitHubDownloadAndVerifyResult.Verified -> {
                         _uiState.update {
                             it.copy(
-                                updateFlowState = UpdateFlowState.ReadyToInstall(
+                                updateFlowState = UpdateFlowState.ReadyToSave(
                                     release = release,
                                     apkFile = result.apkFile,
                                     sha256Hex = result.sha256Hex
@@ -464,10 +460,7 @@ class MainViewModel @JvmOverloads constructor(
                 }
             } catch (_: CancellationException) {
                 _uiState.update {
-                    it.copy(
-                        updateFlowState = UpdateFlowState.Idle,
-                        showUnknownSourcesPermissionDialog = false
-                    )
+                    it.copy(updateFlowState = UpdateFlowState.Idle)
                 }
             } catch (e: Exception) {
                 _uiState.update {
@@ -493,8 +486,13 @@ class MainViewModel @JvmOverloads constructor(
         return updateManager.openUpdateDestination(context)
     }
 
-    fun isGitHubDirectInstallPermitted(): Boolean {
-        return BuildConfig.CAN_INSTALL_APKS &&
+    fun openGitHubReleasePage(context: Context): Boolean {
+        if (!isGitHubApkDownloadPermitted()) return false
+        return updateManager.openUpdateDestination(context)
+    }
+
+    fun isGitHubApkDownloadPermitted(): Boolean {
+        return BuildConfig.DISTRIBUTION_CHANNEL == DistributionChannel.GITHUB.configValue &&
             updateManager.resolveChannel(getApplication()).effectiveChannel == DistributionChannel.GITHUB
     }
 
@@ -502,28 +500,14 @@ class MainViewModel @JvmOverloads constructor(
         downloadJob?.cancel()
         downloadJob = null
         _uiState.update {
-            it.copy(
-                updateFlowState = UpdateFlowState.Idle,
-                showUnknownSourcesPermissionDialog = false
-            )
+            it.copy(updateFlowState = UpdateFlowState.Idle)
         }
     }
 
     fun dismissUpdateFlow() {
         _uiState.update {
-            it.copy(
-                updateFlowState = UpdateFlowState.Idle,
-                showUnknownSourcesPermissionDialog = false
-            )
+            it.copy(updateFlowState = UpdateFlowState.Idle)
         }
-    }
-
-    fun setUnknownSourcesDialogVisible(visible: Boolean) {
-        if (visible && !isGitHubDirectInstallPermitted()) {
-            _uiState.update { it.copy(showUnknownSourcesPermissionDialog = false) }
-            return
-        }
-        _uiState.update { it.copy(showUnknownSourcesPermissionDialog = visible) }
     }
 
     fun startAnalysis() {
