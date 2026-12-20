@@ -17,8 +17,8 @@ android {
     applicationId = "com.hba.crt"
     minSdk = 24
     targetSdk = 36
-    versionCode = 8
-    versionName = "1.0.7"
+    versionCode = 9
+    versionName = "1.0.8"
 
     val requestedChannel = (project.findProperty("distributionChannel") as? String
       ?: System.getenv("DISTRIBUTION_CHANNEL")

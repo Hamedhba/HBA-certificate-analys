@@ -84,9 +84,9 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.7
+          tag_name: v1.0.8
           target_commitish: main
-          name: HBA CRT analys v1.0.7
+          name: HBA CRT analys v1.0.8
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
