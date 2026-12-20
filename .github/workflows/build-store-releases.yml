@@ -60,13 +60,24 @@ jobs:
           chmod +x ./gradlew
           ./gradlew :app:bundleGooglePlayRelease :app:assembleGooglePlayRelease --no-daemon --stacktrace
 
-      - name: Audit Google Play channel BuildConfig, manifest, and signature
+      - name: Audit Google Play channel BuildConfig, merged manifest, AAB manifest, and signature
         run: |
           BUILD_CONFIG="app/build/generated/source/buildConfig/googlePlayRelease/com/hba/crt/BuildConfig.java"
           grep -q 'DISTRIBUTION_CHANNEL = "GOOGLE_PLAY"' "$BUILD_CONFIG"
+          grep -q 'CAN_INSTALL_APKS = false' "$BUILD_CONFIG"
           MERGED_MANIFEST="app/build/intermediates/merged_manifest/googlePlayRelease/processGooglePlayReleaseMainManifest/AndroidManifest.xml"
           if grep -q 'REQUEST_INSTALL_PACKAGES' "$MERGED_MANIFEST"; then
-            echo "ERROR: Google Play manifest must not declare REQUEST_INSTALL_PACKAGES."
+            echo "ERROR: Google Play merged manifest must not declare REQUEST_INSTALL_PACKAGES."
+            exit 1
+          fi
+          if grep -q 'androidx.core.content.FileProvider' "$MERGED_MANIFEST"; then
+            echo "ERROR: Google Play merged manifest must not declare APK FileProvider."
+            exit 1
+          fi
+          AAB="app/build/outputs/bundle/googlePlayRelease/app-googlePlayRelease.aab"
+          test -s "$AAB"
+          if unzip -p "$AAB" base/manifest/AndroidManifest.xml | grep -aq 'REQUEST_INSTALL_PACKAGES'; then
+            echo "ERROR: Google Play AAB base/manifest/AndroidManifest.xml contains REQUEST_INSTALL_PACKAGES."
             exit 1
           fi
           APK="app/build/outputs/apk/googlePlayRelease/app-googlePlayRelease.apk"
@@ -129,9 +140,14 @@ jobs:
         run: |
           BUILD_CONFIG="app/build/generated/source/buildConfig/bazaarRelease/com/hba/crt/BuildConfig.java"
           grep -q 'DISTRIBUTION_CHANNEL = "BAZAAR"' "$BUILD_CONFIG"
+          grep -q 'CAN_INSTALL_APKS = false' "$BUILD_CONFIG"
           MERGED_MANIFEST="app/build/intermediates/merged_manifest/bazaarRelease/processBazaarReleaseMainManifest/AndroidManifest.xml"
           if grep -q 'REQUEST_INSTALL_PACKAGES' "$MERGED_MANIFEST"; then
             echo "ERROR: Cafe Bazaar manifest must not declare REQUEST_INSTALL_PACKAGES."
+            exit 1
+          fi
+          if grep -q 'androidx.core.content.FileProvider' "$MERGED_MANIFEST"; then
+            echo "ERROR: Cafe Bazaar manifest must not declare APK FileProvider."
             exit 1
           fi
           APK="app/build/outputs/apk/bazaarRelease/app-bazaarRelease.apk"

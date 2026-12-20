@@ -13,6 +13,15 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
 
+  val requestedChannel = (project.findProperty("distributionChannel") as? String
+    ?: System.getenv("DISTRIBUTION_CHANNEL")
+    ?: "GITHUB").trim().uppercase()
+  val supportedChannels = setOf("GITHUB", "GOOGLE_PLAY", "BAZAAR")
+  require(requestedChannel in supportedChannels) {
+    "Unsupported distributionChannel '$requestedChannel'. Allowed values: $supportedChannels"
+  }
+  val defaultCanInstallApks = requestedChannel == "GITHUB"
+
   defaultConfig {
     applicationId = "com.hba.crt"
     minSdk = 24
@@ -20,14 +29,8 @@ android {
     versionCode = 9
     versionName = "1.0.8"
 
-    val requestedChannel = (project.findProperty("distributionChannel") as? String
-      ?: System.getenv("DISTRIBUTION_CHANNEL")
-      ?: "GITHUB").trim().uppercase()
-    val supportedChannels = setOf("GITHUB", "GOOGLE_PLAY", "BAZAAR")
-    require(requestedChannel in supportedChannels) {
-      "Unsupported distributionChannel '$requestedChannel'. Allowed values: $supportedChannels"
-    }
     buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"$requestedChannel\"")
+    buildConfigField("boolean", "CAN_INSTALL_APKS", defaultCanInstallApks.toString())
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -64,17 +67,43 @@ android {
       matchingFallbacks += listOf("release")
       signingConfig = signingConfigs.getByName("release")
       buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"GOOGLE_PLAY\"")
+      buildConfigField("boolean", "CAN_INSTALL_APKS", "false")
     }
     create("bazaarRelease") {
       initWith(getByName("release"))
       matchingFallbacks += listOf("release")
       signingConfig = signingConfigs.getByName("release")
       buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"BAZAAR\"")
+      buildConfigField("boolean", "CAN_INSTALL_APKS", "false")
     }
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
+    }
+  }
+
+  sourceSets {
+    val defaultOverlayDir = if (defaultCanInstallApks) "src/github" else "src/store"
+    getByName("debug") {
+      manifest.srcFile("$defaultOverlayDir/AndroidManifest.xml")
+      kotlin.directories.add("$defaultOverlayDir/java")
+      if (defaultCanInstallApks) {
+        res.directories.add("src/github/res")
+      }
+    }
+    getByName("release") {
+      manifest.srcFile("$defaultOverlayDir/AndroidManifest.xml")
+      kotlin.directories.add("$defaultOverlayDir/java")
+      if (defaultCanInstallApks) {
+        res.directories.add("src/github/res")
+      }
+    }
+    getByName("googlePlayRelease") {
+      kotlin.directories.add("src/store/java")
+    }
+    getByName("bazaarRelease") {
+      kotlin.directories.add("src/store/java")
     }
   }
   compileOptions {

@@ -384,6 +384,7 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     fun startUpdateDownload() {
+        if (!BuildConfig.CAN_INSTALL_APKS) return
         val available = _uiState.value.updateFlowState as? UpdateFlowState.UpdateAvailable ?: return
         if (downloadJob?.isActive == true) return
 
@@ -493,7 +494,8 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     fun isGitHubDirectInstallPermitted(): Boolean {
-        return updateManager.resolveChannel(getApplication()).effectiveChannel == DistributionChannel.GITHUB
+        return BuildConfig.CAN_INSTALL_APKS &&
+            updateManager.resolveChannel(getApplication()).effectiveChannel == DistributionChannel.GITHUB
     }
 
     fun cancelUpdateDownload() {
@@ -517,6 +519,10 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     fun setUnknownSourcesDialogVisible(visible: Boolean) {
+        if (visible && !isGitHubDirectInstallPermitted()) {
+            _uiState.update { it.copy(showUnknownSourcesPermissionDialog = false) }
+            return
+        }
         _uiState.update { it.copy(showUnknownSourcesPermissionDialog = visible) }
     }
 

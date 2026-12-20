@@ -142,7 +142,8 @@ fun CrtHbaRoute(viewModel: MainViewModel) {
     ) {
         viewModel.setUnknownSourcesDialogVisible(false)
         val ready = state.updateFlowState as? UpdateFlowState.ReadyToInstall
-        if (ready != null &&
+        if (BuildConfig.CAN_INSTALL_APKS &&
+            ready != null &&
             viewModel.isGitHubDirectInstallPermitted() &&
             ApkInstaller.canRequestPackageInstalls(context)
         ) {
@@ -177,7 +178,7 @@ fun CrtHbaRoute(viewModel: MainViewModel) {
 
     val handleConfirmInstall: () -> Unit = {
         val ready = state.updateFlowState as? UpdateFlowState.ReadyToInstall
-        if (ready != null && viewModel.isGitHubDirectInstallPermitted()) {
+        if (BuildConfig.CAN_INSTALL_APKS && ready != null && viewModel.isGitHubDirectInstallPermitted()) {
             if (ApkInstaller.canRequestPackageInstalls(context)) {
                 val launched = ApkInstaller.launchOfficialPackageInstaller(context, ready.apkFile)
                 if (!launched) {
@@ -239,7 +240,7 @@ fun CrtHbaRoute(viewModel: MainViewModel) {
         onCancelDownload = viewModel::cancelUpdateDownload,
         onConfirmInstall = handleConfirmInstall,
         onOpenUnknownSourcesSettings = {
-            if (viewModel.isGitHubDirectInstallPermitted()) {
+            if (BuildConfig.CAN_INSTALL_APKS && viewModel.isGitHubDirectInstallPermitted()) {
                 unknownSourcesSettingsLauncher.launch(
                     ApkInstaller.buildManageUnknownSourcesIntent(context)
                 )

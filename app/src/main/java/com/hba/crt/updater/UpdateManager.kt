@@ -60,6 +60,12 @@ class UpdateManager(
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
         onVerifying: () -> Unit
     ): GitHubDownloadAndVerifyResult {
+        if (!com.hba.crt.BuildConfig.CAN_INSTALL_APKS) {
+            return GitHubDownloadAndVerifyResult.Failed(
+                message = "دانلود و نصب مستقیم APK در نسخه فروشگاه غیرفعال است.",
+                technicalDetail = "Compile-time APK install disabled for ${com.hba.crt.BuildConfig.DISTRIBUTION_CHANNEL}"
+            )
+        }
         val resolution = resolveChannel(context)
         if (resolution.effectiveChannel != DistributionChannel.GITHUB) {
             return GitHubDownloadAndVerifyResult.Failed(
